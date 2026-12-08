@@ -66,19 +66,19 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Sticky Editorial Navbar */}
       <header className="sticky top-0 z-40 bg-[#FAF8F2]/95 backdrop-blur-md border-b-2 border-[#111315]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2.5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
+          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 group">
             <img
               src="/assets/logo-almanaque-fut.jpg"
               alt="Almanaque Fut"
-              className="w-11 h-11 rounded-full object-cover border-2 border-[#111315] shadow-[2px_2px_0px_#111315] group-hover:scale-105 transition"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover border-2 border-[#111315] shadow-[2px_2px_0px_#111315] group-hover:scale-105 transition"
             />
             <div className="leading-none">
-              <span className="font-display text-xl sm:text-2xl tracking-wide text-[#111315] block">
+              <span className="font-display text-lg sm:text-2xl tracking-wide text-[#111315] block">
                 {config?.siteName || 'ALMANAQUE FUT'}
               </span>
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#0E7C3A]">
+              <span className="hidden sm:block text-[10px] font-extrabold uppercase tracking-widest text-[#0E7C3A]">
                 Brasileirão 2027 • HQ
               </span>
             </div>
@@ -319,6 +319,23 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   <KeyRound className="w-4 h-4" />
                   Alterar Senha
                 </button>
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <Link
+                    to={`/clube/${user.username}`}
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#111315]/20 text-xs font-bold"
+                  >
+                    <UserIcon className="w-3.5 h-3.5 text-[#0E7C3A]" />
+                    Meu Perfil
+                  </Link>
+                  <button
+                    onClick={handleLogout}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-bold cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Sair
+                  </button>
+                </div>
               </div>
             )}
             {user?.role === 'ADMIN' && (

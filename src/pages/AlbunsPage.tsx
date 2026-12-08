@@ -675,22 +675,94 @@ export const AlbunsPage: React.FC = () => {
                   })}
                 </div>
 
-                {/* Mobile Clean Uniform Fallback */}
-                <div className="grid md:hidden grid-cols-2 gap-4 relative z-10 items-center">
-                  {(currentPage?.slots || []).map((sl) => {
-                    const st = stickerByNumber.get(sl.stickerNumber) || makeFallbackSticker(sl);
+                {/* Mobile Clean Grouped Layout */}
+                <div className="grid md:hidden grid-cols-2 gap-4 relative z-10 items-start">
+                  {canvasUnits.map((unit) => {
+                    if (unit.kind === 'SLOT') {
+                      const sl = unit.slot;
+                      const st = unit.sticker || makeFallbackSticker(sl);
+                      return (
+                        <div key={sl.id} className={`${sl.orientation === 'LANDSCAPE' ? 'col-span-2' : 'col-span-1'} relative`}>
+                          <StickerCard
+                            sticker={{ ...st, orientation: sl.orientation }}
+                            size="md"
+                            showQuantityBadge={false}
+                            locked={!st.owned}
+                            onClick={() => {
+                              if (st.owned) {
+                                setShowSinglePart(false);
+                                setInspecting(st);
+                              } else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando!`, 'info');
+                            }}
+                          />
+                        </div>
+                      );
+                    }
+
+                    const isVert = unit.layout === 'DUO_VERTICAL';
+                    const ownedCount = unit.items.filter((x) => x.sticker?.owned).length;
+                    const allOwned = ownedCount === unit.items.length;
+                    const firstSticker = unit.items[0]?.sticker;
+                    const frameTitle =
+                      firstSticker?.name.replace(/\s*\(Parte.*?\)|\s*\(\d+\/\d+\)/gi, '') || 'Quadro Composto';
+
                     return (
-                      <div key={sl.id} className={sl.orientation === 'LANDSCAPE' ? 'col-span-2' : 'col-span-1'}>
-                        <StickerCard
-                          sticker={{ ...st, orientation: sl.orientation }}
-                          size="md"
-                          showQuantityBadge={false}
-                          locked={!st.owned}
-                          onClick={() => {
-                            if (st.owned) setInspecting(st);
-                            else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando!`, 'info');
-                          }}
-                        />
+                      <div
+                        key={`mob-${unit.group}`}
+                        className={`col-span-2 ${isVert ? 'max-w-[230px] mx-auto w-full' : 'w-full'} rounded-2xl border-3 p-2.5 ${
+                          allOwned
+                            ? 'border-[#F9C80E] bg-[#111315]'
+                            : 'border-[#111315] bg-white/95'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5 mb-2">
+                          <span className={`font-display text-sm truncate flex items-center gap-1 ${allOwned ? 'text-white' : 'text-[#111315]'}`}>
+                            <Puzzle className={`w-3.5 h-3.5 shrink-0 ${allOwned ? 'text-[#F9C80E]' : 'text-[#0E7C3A]'}`} />
+                            {frameTitle}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {allOwned && firstSticker && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowSinglePart(false);
+                                  setInspecting(firstSticker);
+                                }}
+                                className="px-2 py-0.5 rounded-full bg-[#0E7C3A] text-white border border-[#F9C80E] text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" /> Ver Figurinha
+                              </button>
+                            )}
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${
+                                allOwned ? 'bg-[#F9C80E] text-[#111315]' : 'bg-[#111315] text-white'
+                              }`}
+                            >
+                              {allOwned ? 'COMPLETO!' : `${ownedCount}/${unit.items.length}`}
+                            </span>
+                          </div>
+                        </div>
+                        <div className={`grid ${isVert ? 'grid-cols-1' : 'grid-cols-2'} gap-0 rounded-xl overflow-hidden border-2 border-[#111315]`}>
+                          {unit.items.map(({ slot, sticker }) => {
+                            const st = sticker || makeFallbackSticker(slot);
+                            return (
+                              <StickerCard
+                                key={`mob-${slot.id}`}
+                                sticker={{ ...st, orientation: slot.orientation }}
+                                size="md"
+                                showQuantityBadge={false}
+                                seamless
+                                locked={!st.owned}
+                                onClick={() => {
+                                  if (st.owned) {
+                                    setShowSinglePart(false);
+                                    setInspecting(st);
+                                  } else notify(`Falta #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`, 'info');
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })}

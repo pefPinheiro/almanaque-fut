@@ -108,8 +108,8 @@ export const AdminPage: React.FC = () => {
       </div>
 
       {/* Admin Workspace Layout: Sidebar + Content */}
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
-        <aside className="lg:col-span-3 comic-card p-3 bg-white space-y-1.5 lg:sticky lg:top-20">
+      <div className="grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        <aside className="lg:col-span-3 comic-card p-2.5 sm:p-3 bg-white flex lg:flex-col overflow-x-auto lg:overflow-visible gap-1.5 lg:sticky lg:top-20">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -117,7 +117,7 @@ export const AdminPage: React.FC = () => {
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-left text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                className={`shrink-0 lg:w-full flex items-center gap-2 px-3 py-2 lg:px-3.5 lg:py-2.5 rounded-xl text-left text-xs sm:text-sm font-extrabold transition cursor-pointer whitespace-nowrap lg:whitespace-normal ${
                   active
                     ? 'bg-[#111315] text-[#F9C80E] shadow-[3px_3px_0px_#0E7C3A]'
                     : 'text-[#111315]/80 hover:bg-[#FAF8F2]'

@@ -151,7 +151,7 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 bg-[#0A0C0E]/80 backdrop-blur-xl flex flex-col items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-40 bg-[#0A0C0E]/80 backdrop-blur-xl flex flex-col items-center justify-start sm:justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       {/* Top Focus Header Bar */}
@@ -421,22 +421,80 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                   })}
                 </div>
 
-                {/* Mobile Grid inside Reader */}
-                <div className="grid md:hidden grid-cols-2 gap-3 relative z-10 items-center">
-                  {(currentPage?.slots || []).map((sl) => {
-                    const st = stickerByNumber.get(sl.stickerNumber) || makeFallbackSticker(sl);
+                {/* Mobile Grid inside Reader (Grouped Composite Support) */}
+                <div className="grid md:hidden grid-cols-2 gap-3 relative z-10 items-start">
+                  {canvasUnits.map((unit) => {
+                    if (unit.kind === 'SLOT') {
+                      const sl = unit.slot;
+                      const st = unit.sticker || makeFallbackSticker(sl);
+                      return (
+                        <div key={`rmob-${sl.id}`} className={sl.orientation === 'LANDSCAPE' ? 'col-span-2' : 'col-span-1'}>
+                          <StickerCard
+                            sticker={{ ...st, orientation: sl.orientation }}
+                            size="md"
+                            showQuantityBadge={false}
+                            locked={!st.owned}
+                            onClick={() => {
+                              if (st.owned) onInspectSticker(st);
+                              else onMissingSlotClick(sl.stickerNumber);
+                            }}
+                          />
+                        </div>
+                      );
+                    }
+
+                    const isVert = unit.layout === 'DUO_VERTICAL';
+                    const ownedCount = unit.items.filter((x) => x.sticker?.owned).length;
+                    const allOwned = ownedCount === unit.items.length;
+                    const frameTitle =
+                      unit.items[0]?.sticker?.name.replace(/\s*\(Parte.*?\)|\s*\(\d+\/\d+\)/gi, '') || 'Quadro Composto';
+
                     return (
-                      <div key={sl.id} className={sl.orientation === 'LANDSCAPE' ? 'col-span-2' : 'col-span-1'}>
-                        <StickerCard
-                          sticker={{ ...st, orientation: sl.orientation }}
-                          size="md"
-                          showQuantityBadge={false}
-                          locked={!st.owned}
-                          onClick={() => {
-                            if (st.owned) onInspectSticker(st);
-                            else onMissingSlotClick(sl.stickerNumber);
-                          }}
-                        />
+                      <div
+                        key={`rmob-${unit.group}`}
+                        className={`col-span-2 ${isVert ? 'max-w-[220px] mx-auto w-full' : 'w-full'} rounded-2xl border-3 p-2 ${
+                          allOwned ? 'border-[#F9C80E] bg-[#111315]' : 'border-[#111315] bg-white/95'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1.5">
+                          <span className={`font-display text-sm truncate flex items-center gap-1 ${allOwned ? 'text-white' : 'text-[#111315]'}`}>
+                            <Puzzle className="w-3.5 h-3.5 text-[#F9C80E] shrink-0" />
+                            {frameTitle}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {allOwned && unit.items[0]?.sticker && (
+                              <button
+                                type="button"
+                                onClick={() => onInspectSticker(unit.items[0].sticker!)}
+                                className="px-2 py-0.5 rounded-full bg-[#0E7C3A] text-white border border-[#F9C80E] text-[9px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" /> Ver Figurinha
+                              </button>
+                            )}
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#F9C80E] text-[#111315] text-[9px] font-extrabold">
+                              {ownedCount}/{unit.items.length}
+                            </span>
+                          </div>
+                        </div>
+                        <div className={`grid ${isVert ? 'grid-cols-1' : 'grid-cols-2'} gap-0 rounded-xl overflow-hidden border-2 border-[#111315]`}>
+                          {unit.items.map(({ slot, sticker }) => {
+                            const st = sticker || makeFallbackSticker(slot);
+                            return (
+                              <StickerCard
+                                key={`rmob-${slot.id}`}
+                                sticker={{ ...st, orientation: slot.orientation }}
+                                size="md"
+                                showQuantityBadge={false}
+                                seamless
+                                locked={!st.owned}
+                                onClick={() => {
+                                  if (st.owned) onInspectSticker(st);
+                                  else onMissingSlotClick(slot.stickerNumber);
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })}
