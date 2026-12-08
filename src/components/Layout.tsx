@@ -66,16 +66,16 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Sticky Editorial Navbar */}
       <header className="sticky top-0 z-40 bg-[#FAF8F2]/95 backdrop-blur-md border-b-2 border-[#111315]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-1.5 sm:gap-2">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 group">
+          <Link to="/" className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink group">
             <img
               src="/assets/logo-almanaque-fut.jpg"
               alt="Almanaque Fut"
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover border-2 border-[#111315] shadow-[2px_2px_0px_#111315] group-hover:scale-105 transition"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover border-2 border-[#111315] shadow-[2px_2px_0px_#111315] group-hover:scale-105 transition shrink-0"
             />
-            <div className="leading-none">
-              <span className="font-display text-lg sm:text-2xl tracking-wide text-[#111315] block">
+            <div className="leading-none min-w-0">
+              <span className="font-display text-base sm:text-2xl tracking-wide text-[#111315] block truncate">
                 {config?.siteName || 'ALMANAQUE FUT'}
               </span>
               <span className="hidden sm:block text-[10px] font-extrabold uppercase tracking-widest text-[#0E7C3A]">
@@ -131,13 +131,13 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <Link
                   to="/mercado"
                   title={config?.currencyName || 'FUT'}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F9C80E] border-2 border-[#111315] shadow-[2px_2px_0px_#111315] hover:-translate-y-0.5 transition"
+                  className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-[#F9C80E] border-2 border-[#111315] shadow-[2px_2px_0px_#111315] hover:-translate-y-0.5 transition shrink-0"
                 >
-                  <Coins className="w-4 h-4 text-[#111315]" />
-                  <span className="font-extrabold text-sm text-[#111315] tabular-nums">
+                  <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#111315]" />
+                  <span className="font-extrabold text-xs sm:text-sm text-[#111315] tabular-nums">
                     {user.coins.toLocaleString('pt-BR')}
                   </span>
-                  <span className="text-[11px] font-extrabold text-[#111315]/80">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold text-[#111315]/80">
                     {config?.currencySymbol || 'FUT'}
                   </span>
                 </Link>

@@ -109,7 +109,7 @@ export const AdminPage: React.FC = () => {
 
       {/* Admin Workspace Layout: Sidebar + Content */}
       <div className="grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-        <aside className="lg:col-span-3 comic-card p-2.5 sm:p-3 bg-white flex lg:flex-col overflow-x-auto lg:overflow-visible gap-1.5 lg:sticky lg:top-20">
+        <aside className="lg:col-span-3 min-w-0 w-full comic-card p-2.5 sm:p-3 bg-white flex lg:flex-col overflow-x-auto lg:overflow-visible gap-1.5 lg:sticky lg:top-20">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -130,7 +130,7 @@ export const AdminPage: React.FC = () => {
           })}
         </aside>
 
-        <div className="lg:col-span-9">
+        <div className="lg:col-span-9 min-w-0 w-full">
           {activeTab === 'overview' && (
             <div className="space-y-6">
               {/* KPI Grid */}
