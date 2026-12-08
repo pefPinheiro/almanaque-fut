@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00B4D8"/>
+      <stop offset="35%" stop-color="#0E7C3A"/>
+      <stop offset="68%" stop-color="#F9C80E"/>
+      <stop offset="100%" stop-color="#7B2CBF"/>
+    </linearGradient>
+    <linearGradient id="foil" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#111315"/>
+      <stop offset="20%" stop-color="#D9E2EC"/>
+      <stop offset="45%" stop-color="#FFFFFF"/>
+      <stop offset="70%" stop-color="#9FB3C8"/>
+      <stop offset="100%" stop-color="#111315"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="65%" stop-color="#00F5D4" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.35"/>
+    </linearGradient>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="2.6" fill="#111315" fill-opacity="0.25"/>
+    </pattern>
+    <filter id="shadow" x="-15%" y="-10%" width="130%" height="125%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#111315" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect width="600" height="800" fill="#F7F5EE"/>
+  <g filter="url(#shadow)">
+    <!-- Pouch body -->
+    <rect x="115" y="105" width="370" height="590" rx="8" fill="url(#bg)" stroke="#111315" stroke-width="6"/>
+    <!-- Top crimp -->
+    <rect x="112" y="95" width="376" height="52" rx="4" fill="url(#foil)" stroke="#111315" stroke-width="5"/>
+    <g stroke="#111315" stroke-opacity="0.35" stroke-width="3">
+      <line x1="120" y1="108" x2="480" y2="108"/>
+      <line x1="120" y1="118" x2="480" y2="118"/>
+      <line x1="120" y1="128" x2="480" y2="128"/>
+      <line x1="120" y1="138" x2="480" y2="138"/>
+    </g>
+    <!-- Bottom crimp -->
+    <rect x="112" y="653" width="376" height="52" rx="4" fill="url(#foil)" stroke="#111315" stroke-width="5"/>
+    <g stroke="#111315" stroke-opacity="0.35" stroke-width="3">
+      <line x1="120" y1="666" x2="480" y2="666"/>
+      <line x1="120" y1="676" x2="480" y2="676"/>
+      <line x1="120" y1="686" x2="480" y2="686"/>
+      <line x1="120" y1="696" x2="480" y2="696"/>
+    </g>
+    <!-- Halftone & Comic Burst Rays -->
+    <rect x="118" y="147" width="364" height="506" fill="url(#dots)"/>
+    <g fill="#111315" fill-opacity="0.18">
+      <polygon points="300,390 118,147 185,147"/>
+      <polygon points="300,390 250,147 340,147"/>
+      <polygon points="300,390 420,147 482,147"/>
+      <polygon points="300,390 482,250 482,360"/>
+      <polygon points="300,390 482,490 482,610"/>
+      <polygon points="300,390 360,653 260,653"/>
+      <polygon points="300,390 118,610 118,480"/>
+      <polygon points="300,390 118,320 118,220"/>
+    </g>
+    <!-- Electric Graffiti Lightning -->
+    <polygon points="150,210 265,330 220,340 315,465 180,355 220,348" fill="#F9C80E" stroke="#111315" stroke-width="5"/>
+    <polygon points="455,220 340,355 385,365 295,510 425,380 385,372" fill="#00F5D4" stroke="#111315" stroke-width="5"/>
+    <!-- Central Prismatic Star Emblem -->
+    <circle cx="300" cy="395" r="118" fill="#111315" stroke="#F9C80E" stroke-width="8"/>
+    <circle cx="300" cy="395" r="98" fill="#0E7C3A" stroke="#FFFFFF" stroke-width="4"/>
+    <!-- Classic Soccer Ball Vector -->
+    <circle cx="300" cy="395" r="76" fill="#FFFFFF" stroke="#111315" stroke-width="6"/>
+    <polygon points="300,362 329,383 318,417 282,417 271,383" fill="#111315"/>
+    <polygon points="300,319 318,337 300,362 282,337" fill="#111315"/>
+    <polygon points="368,369 349,388 329,383 343,353" fill="#111315"/>
+    <polygon points="232,369 257,353 271,383 251,388" fill="#111315"/>
+    <polygon points="348,452 318,448 318,417 345,425" fill="#111315"/>
+    <polygon points="252,452 255,425 282,417 282,448" fill="#111315"/>
+    <!-- Comic sparkles -->
+    <g fill="#F9C80E" stroke="#111315" stroke-width="3">
+      <polygon points="180,545 190,565 210,575 190,585 180,605 170,585 150,575 170,565"/>
+      <polygon points="425,525 433,540 448,548 433,556 425,571 417,556 402,548 417,540"/>
+      <polygon points="415,195 422,208 435,215 422,222 415,235 408,222 395,215 408,208"/>
+    </g>
+    <!-- Specular Foil Sheen -->
+    <rect x="118" y="147" width="364" height="506" fill="url(#shine)"/>
+  </g>
+</svg>

@@ -1,0 +1,278 @@
+@import "tailwindcss";
+
+:root {
+  --brand-primary: #0E7C3A;
+  --brand-secondary: #F9C80E;
+  --brand-accent: #00B4D8;
+  --paper-bg: #F7F5EE;
+  --ink: #111315;
+}
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--paper-bg);
+    color: var(--ink);
+    background-image: radial-gradient(rgba(17, 19, 21, 0.045) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+}
+
+.font-display {
+  font-family: 'Anton', 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.font-condensed {
+  font-family: 'Barlow Condensed', sans-serif;
+}
+
+.font-comic {
+  font-family: 'Bangers', 'Anton', cursive;
+  letter-spacing: 0.05em;
+}
+
+@layer components {
+  .comic-card {
+    background-color: #FFFFFF;
+    border: 2px solid #111315;
+    box-shadow: 4px 4px 0px #111315;
+    border-radius: 14px;
+  }
+
+  .comic-card-sm {
+    background-color: #FFFFFF;
+    border: 2px solid #111315;
+    box-shadow: 2.5px 2.5px 0px #111315;
+    border-radius: 12px;
+  }
+
+  .comic-btn {
+    border: 2px solid #111315;
+    box-shadow: 3px 3px 0px #111315;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+  }
+
+  .comic-btn:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0px #111315;
+  }
+
+  .comic-btn:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0px #111315;
+  }
+}
+
+.halftone-overlay {
+  background-image: radial-gradient(rgba(17, 19, 21, 0.22) 1.25px, transparent 1.25px);
+  background-size: 8px 8px;
+}
+
+.halftone-light {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.25) 1.25px, transparent 1.25px);
+  background-size: 8px 8px;
+}
+
+/* ============================================================
+   STICKER CARD 3D RARITY EFFECTS (NO DOTS ON LEGENDARY!)
+   ============================================================ */
+
+.sticker-scene {
+  perspective: 1050px;
+}
+
+.sticker-card-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  will-change: transform;
+}
+
+/* 1. COMMON — Retro 90s Almanac Paper Print */
+.rarity-COMMON {
+  background: linear-gradient(155deg, #FFFDF7 0%, #EDE7D4 100%);
+  border: 2.5px solid #111315;
+  box-shadow: 4px 4px 0px #111315;
+}
+
+/* 2. UNCOMMON — Frame Break 3D Pop-out */
+.rarity-UNCOMMON {
+  background: linear-gradient(145deg, #0E7C3A 0%, #095226 60%, #111315 100%);
+  border: 2.5px solid #111315;
+  box-shadow: 0 10px 22px -6px rgba(14, 124, 58, 0.45), 4px 4px 0px #111315;
+}
+
+.frame-break-layer {
+  transform: translateZ(22px) scale(1.045);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.4));
+}
+
+.sticker-card-3d:hover .frame-break-layer {
+  transform: translateZ(34px) scale(1.08) translateY(-3px);
+}
+
+/* 3. RARE — Holographic / Prismatic Foil */
+.rarity-RARE {
+  background: linear-gradient(135deg, #0077B6 0%, #00B4D8 45%, #7B2CBF 100%);
+  border: 2.5px solid #111315;
+  box-shadow: 0 12px 28px -8px rgba(0, 180, 216, 0.55), 4px 4px 0px #111315;
+}
+
+.foil-prism-overlay {
+  background: linear-gradient(
+    115deg,
+    transparent 12%,
+    rgba(255, 0, 128, 0.36) 28%,
+    rgba(255, 221, 0, 0.42) 42%,
+    rgba(0, 245, 212, 0.45) 56%,
+    rgba(123, 44, 191, 0.36) 70%,
+    transparent 86%
+  );
+  background-size: 240% 240%;
+  background-position: var(--mx, 50%) var(--my, 50%);
+  mix-blend-mode: color-dodge;
+  opacity: 0.72;
+  transition: opacity 0.2s ease;
+}
+
+.sticker-card-3d:hover .foil-prism-overlay {
+  opacity: 0.96;
+}
+
+/* 4A. EPIC_GOLD — Gleaming 24K Metallic Gold */
+.rarity-EPIC_GOLD {
+  background: linear-gradient(135deg, #8A5A00 0%, #F9C80E 30%, #FFF3B0 50%, #D49B00 72%, #5C3D00 100%);
+  border: 3px solid #111315;
+  box-shadow: 0 12px 30px -6px rgba(249, 200, 14, 0.55), 4px 4px 0px #111315;
+}
+
+.gold-sheen-overlay {
+  background: linear-gradient(
+    125deg,
+    transparent 20%,
+    rgba(255, 247, 178, 0.65) 45%,
+    rgba(249, 200, 14, 0.35) 55%,
+    transparent 78%
+  );
+  background-size: 260% 260%;
+  background-position: var(--mx, 50%) var(--my, 50%);
+  mix-blend-mode: overlay;
+  animation: goldShimmer 4.5s linear infinite;
+}
+
+@keyframes goldShimmer {
+  0% { background-position: 0% 0%; }
+  50% { background-position: 100% 100%; }
+  100% { background-position: 0% 0%; }
+}
+
+/* 4B. EPIC_INK — High-Contrast Comic Nanquim (Black & White HQ) */
+.rarity-EPIC_INK {
+  background: linear-gradient(155deg, #16181C 0%, #2B2E35 50%, #0D0E10 100%);
+  border: 3px solid #111315;
+  box-shadow: 0 12px 24px -6px rgba(17, 19, 21, 0.55), 5px 5px 0px #F9C80E;
+}
+
+.ink-art-filter {
+  filter: grayscale(100%) contrast(148%) brightness(1.05);
+}
+
+/* 5. LEGENDARY (v3 ZERO-DOT LUXURY PRISM DIAMOND + LIQUID GOLD AURA) */
+@property --legend-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes legendSpin {
+  to {
+    --legend-angle: 360deg;
+  }
+}
+
+.rarity-LEGENDARY {
+  background:
+    linear-gradient(165deg, #15121F 0%, #1F1830 48%, #0E231D 100%) padding-box,
+    conic-gradient(
+      from var(--legend-angle, 0deg),
+      #FFF3B0,
+      #F9C80E,
+      #FF9F1C,
+      #00F5D4,
+      #00B4D8,
+      #9D4EDD,
+      #F9C80E,
+      #FFF3B0
+    ) border-box;
+  border: 3.5px solid transparent;
+  animation: legendSpin 5s linear infinite;
+  box-shadow:
+    0 14px 34px -8px rgba(249, 200, 14, 0.52),
+    0 0 22px rgba(0, 245, 212, 0.28),
+    inset 0 0 14px rgba(249, 200, 14, 0.28);
+}
+
+.legendary-prism-mesh {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 243, 176, 0.14) 0px,
+      rgba(255, 243, 176, 0.14) 1px,
+      transparent 1px,
+      transparent 11px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 245, 212, 0.12) 0px,
+      rgba(0, 245, 212, 0.12) 1px,
+      transparent 1px,
+      transparent 11px
+    );
+  mix-blend-mode: screen;
+  opacity: 0.72;
+}
+
+.legendary-light-beam {
+  background: linear-gradient(
+    115deg,
+    transparent 16%,
+    rgba(255, 243, 176, 0.22) 34%,
+    rgba(255, 255, 255, 0.62) 45%,
+    rgba(0, 245, 212, 0.34) 55%,
+    rgba(157, 78, 221, 0.22) 66%,
+    transparent 82%
+  );
+  background-size: 280% 280%;
+  mix-blend-mode: screen;
+  animation: legendBeam 3.6s ease-in-out infinite;
+}
+
+@keyframes legendBeam {
+  0% { background-position: 120% 0%; opacity: 0.35; }
+  50% { background-position: -20% 100%; opacity: 0.95; }
+  100% { background-position: 120% 0%; opacity: 0.35; }
+}
+
+.legendary-refraction {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 243, 176, 0.45) 0%,
+    rgba(0, 245, 212, 0.25) 26%,
+    rgba(157, 78, 221, 0.18) 52%,
+    transparent 76%
+  );
+  mix-blend-mode: color-dodge;
+}
+
+/* Specular Glare tracking mouse */
+.sticker-glare {
+  background: radial-gradient(
+    circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.14) 28%,
+    transparent 64%
+  );
+  pointer-events: none;
+}

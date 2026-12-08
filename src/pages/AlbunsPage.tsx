@@ -1,0 +1,823 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import confetti from 'canvas-confetti';
+import {
+  BookOpen,
+  Gift,
+  Sparkles,
+  X,
+  Coins,
+  Repeat,
+  ShoppingBag,
+  CheckCircle2,
+  Filter,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Puzzle,
+  Eye,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import { useApp } from '../context/AppContext';
+import { StickerCard } from '../components/StickerCard';
+import { AlbumBookViewer } from '../components/AlbumBookViewer';
+import {
+  RARITY_META,
+  type AlbumPage,
+  type AlbumSlotConfig,
+  type AlbumSummary,
+  type Rarity,
+  type Sticker,
+} from '../types';
+
+function isDarkHex(hex: string): boolean {
+  const clean = (hex || '#FAF6EB').replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b < 135;
+}
+
+// Uniform physical sticker size on the desktop 1000x580 spread canvas:
+// Portrait = 16.5% width x 38% height (3:4), Landscape = 22% width x 28.5% height (4:3 — same physical card rotated 90°!)
+const PORTRAIT_W = 16.5;
+const LANDSCAPE_W = 22;
+
+export const AlbunsPage: React.FC = () => {
+  const { user, config, updateCoins, refreshMe, notify } = useApp();
+  const [albums, setAlbums] = useState<AlbumSummary[]>([]);
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string>('');
+  const [activeAlbum, setActiveAlbum] = useState<AlbumSummary | null>(null);
+  const [pages, setPages] = useState<AlbumPage[]>([]);
+  const [activePageIndex, setActivePageIndex] = useState<number>(0);
+  const [viewAllPages, setViewAllPages] = useState(false);
+  const [slots, setSlots] = useState<Sticker[]>([]);
+  const [filterOwn, setFilterOwn] = useState<'ALL' | 'OWNED' | 'MISSING' | 'DUP'>('ALL');
+  const [filterRarity, setFilterRarity] = useState<string>('ALL');
+  const [inspecting, setInspecting] = useState<Sticker | null>(null);
+  const [bookReaderOpen, setBookReaderOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [claiming, setClaiming] = useState(false);
+  const [quickSelling, setQuickSelling] = useState(false);
+
+  const loadAlbums = async () => {
+    try {
+      const data = await api<{ albums: AlbumSummary[] }>('/api/albums');
+      setAlbums(data.albums);
+      if (!selectedAlbumId && data.albums.length > 0) {
+        setSelectedAlbumId(data.albums[0].id);
+      }
+    } catch (err: any) {
+      notify(err.message || 'Erro ao carregar álbuns.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadAlbumDetail = async (id: string) => {
+    if (!id) return;
+    try {
+      const data = await api<{ album: AlbumSummary; pages: AlbumPage[]; slots: Sticker[] }>(`/api/albums/${id}`);
+      setActiveAlbum(data.album);
+      setPages(data.pages || []);
+      setSlots(data.slots || []);
+      setActivePageIndex(0);
+    } catch (err: any) {
+      notify(err.message || 'Erro ao abrir álbum.', 'error');
+    }
+  };
+
+  useEffect(() => {
+    if (user) loadAlbums();
+    else setLoading(false);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (user && selectedAlbumId) loadAlbumDetail(selectedAlbumId);
+  }, [user?.id, selectedAlbumId]);
+
+  const handleClaimReward = async () => {
+    if (!activeAlbum) return;
+    setClaiming(true);
+    try {
+      const res = await api<{ rewardCoins: number; coins: number }>(
+        `/api/albums/${activeAlbum.id}/claim-reward`,
+        { method: 'POST' }
+      );
+      updateCoins(res.coins);
+      confetti({ particleCount: 120, spread: 90, origin: { y: 0.55 } });
+      notify(`Parabéns! Você resgatou +${res.rewardCoins} ${config?.currencySymbol || 'FUT'}!`);
+      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id)]);
+    } catch (err: any) {
+      notify(err.message || 'Erro ao resgatar recompensa.', 'error');
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const handleQuickSell = async (sticker: Sticker) => {
+    setQuickSelling(true);
+    try {
+      const res = await api<{ earned: number; coins: number }>('/api/market/quick-sell', {
+        method: 'POST',
+        body: JSON.stringify({ stickerId: sticker.id, quantity: 1 }),
+      });
+      updateCoins(res.coins);
+      notify(`Venda rápida concluída! +${res.earned} ${config?.currencySymbol || 'FUT'}.`);
+      setInspecting(null);
+      await Promise.all([loadAlbums(), loadAlbumDetail(selectedAlbumId), refreshMe()]);
+    } catch (err: any) {
+      notify(err.message || 'Erro na venda rápida.', 'error');
+    } finally {
+      setQuickSelling(false);
+    }
+  };
+
+  // Map sticker by exact album slot number!
+  const stickerByNumber = useMemo(() => {
+    const map = new Map<number, Sticker>();
+    for (const s of slots) map.set(s.number, s);
+    return map;
+  }, [slots]);
+
+  const filteredSlots = useMemo(() => {
+    return slots.filter((s) => {
+      if (filterOwn === 'OWNED' && !s.owned) return false;
+      if (filterOwn === 'MISSING' && s.owned) return false;
+      if (filterOwn === 'DUP' && (s.quantity ?? 0) < 2) return false;
+      if (filterRarity !== 'ALL' && s.rarity !== filterRarity) return false;
+      return true;
+    });
+  }, [slots, filterOwn, filterRarity]);
+
+  const currentPage: AlbumPage | null = pages[activePageIndex] || null;
+  const hasFilters = filterOwn !== 'ALL' || filterRarity !== 'ALL';
+  const useFreeformCanvas = !viewAllPages && !hasFilters && Boolean(currentPage?.slots && currentPage.slots.length > 0);
+
+  // Build composite groups & standalone slots for the freeform spread canvas
+  const canvasUnits = useMemo(() => {
+    if (!currentPage?.slots) return [];
+    const pageSlots = currentPage.slots;
+    const seenGroups = new Set<string>();
+    const result: Array<
+      | { kind: 'SLOT'; slot: AlbumSlotConfig; sticker: Sticker | null }
+      | { kind: 'COMPOSITE'; group: string; layout: string; x: number; y: number; angle: number; items: Array<{ slot: AlbumSlotConfig; sticker: Sticker | null }> }
+    > = [];
+
+    for (const sl of pageSlots) {
+      if (sl.compositeGroup && sl.compositeLayout && sl.compositeLayout !== 'SINGLE') {
+        if (seenGroups.has(sl.compositeGroup)) continue;
+        seenGroups.add(sl.compositeGroup);
+        const groupSlots = pageSlots
+          .filter((x) => x.compositeGroup === sl.compositeGroup)
+          .sort((a, b) => (a.compositeIndex || a.stickerNumber) - (b.compositeIndex || b.stickerNumber));
+
+        const avgX = groupSlots.reduce((sum, g) => sum + g.x, 0) / groupSlots.length;
+        const avgY = groupSlots.reduce((sum, g) => sum + g.y, 0) / groupSlots.length;
+        result.push({
+          kind: 'COMPOSITE',
+          group: sl.compositeGroup,
+          layout: sl.compositeLayout,
+          x: avgX,
+          y: avgY,
+          angle: sl.angle || 0,
+          items: groupSlots.map((g) => ({
+            slot: g,
+            sticker: stickerByNumber.get(g.stickerNumber) || null,
+          })),
+        });
+      } else {
+        result.push({
+          kind: 'SLOT',
+          slot: sl,
+          sticker: stickerByNumber.get(sl.stickerNumber) || null,
+        });
+      }
+    }
+    return result;
+  }, [currentPage, stickerByNumber]);
+
+  if (!user) {
+    return (
+      <div className="comic-card p-10 text-center max-w-lg mx-auto">
+        <BookOpen className="w-12 h-12 mx-auto text-[#0E7C3A] mb-3" />
+        <h2 className="font-display text-3xl mb-2">SUA COLEÇÃO DE FIGURINHAS 3D</h2>
+        <p className="text-sm text-[#111315]/70 mb-6">
+          Entre na sua conta para folhear álbuns diagramados com cartas horizontais, verticais, painéis compostos e efeitos 3D!
+        </p>
+        <Link
+          to="/login"
+          className="comic-btn inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0E7C3A] text-white font-display text-lg"
+        >
+          Entrar ou Criar Conta
+        </Link>
+      </div>
+    );
+  }
+
+  const quickSellPrice = inspecting
+    ? config?.quickSellValues?.[inspecting.rarity as Rarity] ?? 20
+    : 0;
+  const currency = config?.currencySymbol || 'FUT';
+  const pageDark = currentPage && !viewAllPages ? isDarkHex(currentPage.bgColor) : false;
+
+  const makeFallbackSticker = (slot: AlbumSlotConfig): Sticker => ({
+    id: `empty-${slot.id}`,
+    albumId: selectedAlbumId,
+    number: slot.stickerNumber,
+    name: `Espaço #${String(slot.stickerNumber).padStart(2, '0')}`,
+    category: 'Em Breve',
+    imageUrl: '',
+    curiosity: '',
+    rarity: 'COMMON',
+    orientation: slot.orientation,
+    owned: false,
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#0E7C3A]">
+            <Sparkles className="w-4 h-4" /> Álbuns Ilustrados • Diagramação Editorial • Efeitos 3D
+          </span>
+          <h1 className="font-display text-4xl sm:text-5xl tracking-wide mt-0.5">
+            {config?.modules?.albuns?.title || 'ÁLBUNS & FIGURINHAS'}
+          </h1>
+          <p className="text-sm text-[#111315]/70 max-w-2xl mt-1">
+            {config?.modules?.albuns?.subtitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2 self-start">
+          {activeAlbum && (
+            <button
+              onClick={() => setBookReaderOpen(true)}
+              className="comic-btn bg-[#0E7C3A] text-white font-display text-base tracking-wide px-5 py-2.5 rounded-xl inline-flex items-center gap-2 cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4 text-[#F9C80E]" />
+              Modo Leitura (Foco no Álbum)
+            </button>
+          )}
+          <Link
+            to="/mercado"
+            className="comic-btn bg-[#F9C80E] text-[#111315] font-display text-base tracking-wide px-5 py-2.5 rounded-xl inline-flex items-center gap-2"
+          >
+            <ShoppingBag className="w-4 h-4" />
+            Abrir Pacotes & Mercado
+          </Link>
+        </div>
+      </div>
+
+      {/* Album Selector Cards */}
+      {loading ? (
+        <div className="grid md:grid-cols-2 gap-4">
+          {[1, 2].map((i) => (
+            <div key={i} className="h-36 rounded-2xl bg-white animate-pulse border-2 border-[#111315]/10" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 gap-4">
+          {albums.map((alb) => {
+            const active = alb.id === selectedAlbumId;
+            return (
+              <button
+                key={alb.id}
+                onClick={() => {
+                  setSelectedAlbumId(alb.id);
+                  setViewAllPages(false);
+                }}
+                className={`text-left p-4 rounded-2xl border-2 border-[#111315] transition cursor-pointer flex gap-4 items-center ${
+                  active
+                    ? 'bg-[#111315] text-white shadow-[5px_5px_0px_#0E7C3A]'
+                    : 'bg-white text-[#111315] hover:shadow-[4px_4px_0px_#111315]'
+                }`}
+              >
+                <img
+                  src={alb.coverUrl}
+                  alt={alb.name}
+                  className="w-20 h-26 object-cover rounded-xl border-2 border-[#F9C80E] shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-xl sm:text-2xl tracking-wide truncate">{alb.name}</h2>
+                    {alb.isComplete && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#F9C80E] text-[#111315] text-[10px] font-extrabold shrink-0">
+                        100%!
+                      </span>
+                    )}
+                  </div>
+                  <p className={`text-xs line-clamp-2 mt-0.5 ${active ? 'text-white/70' : 'text-[#111315]/65'}`}>
+                    {alb.description}
+                  </p>
+                  <div className="mt-3">
+                    <div className="flex items-center justify-between text-xs font-extrabold mb-1">
+                      <span>
+                        {alb.collectedCount}/{alb.totalStickers} figurinhas ({alb.progressPercent}%)
+                      </span>
+                      <span className={active ? 'text-[#F9C80E]' : 'text-[#0E7C3A]'}>
+                        +{alb.completionReward} {currency}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-black/20 overflow-hidden border border-white/15">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#0E7C3A] via-[#F9C80E] to-[#00B4D8] transition-all duration-500"
+                        style={{ width: `${alb.progressPercent}%` }}
+                      />
+                    </div>
+                    <div
+                      className={`flex items-center justify-between text-[11px] font-bold mt-1.5 ${
+                        active ? 'text-white/75' : 'text-[#111315]/60'
+                      }`}
+                    >
+                      <span>{alb.pagesCount || 1} página(s)</span>
+                      <span>
+                        Repetidas: <strong>{alb.duplicatesCount}</strong>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Multi-Page Album Controls + Spread Canvas */}
+      {activeAlbum && (
+        <div className="space-y-4">
+          <div className="comic-card p-4 sm:p-5 bg-white space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-2xl sm:text-3xl">{activeAlbum.name}</h2>
+                <p className="text-xs text-[#111315]/65">
+                  Todos os espaços seguem o tamanho oficial da coleção. Clique em qualquer figurinha obtida para ampliar e ler a curiosidade histórica.
+                </p>
+              </div>
+
+              {activeAlbum.isComplete && !activeAlbum.rewardClaimed ? (
+                <button
+                  onClick={handleClaimReward}
+                  disabled={claiming}
+                  className="comic-btn bg-[#F9C80E] text-[#111315] font-display text-lg px-5 py-2.5 rounded-xl inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Gift className="w-5 h-5" />
+                  {claiming ? 'RESGATANDO...' : `RESGATAR +${activeAlbum.completionReward} ${currency}`}
+                </button>
+              ) : activeAlbum.rewardClaimed ? (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0E7C3A]/15 text-[#0E7C3A] font-extrabold text-xs border border-[#0E7C3A]/30">
+                  <CheckCircle2 className="w-4 h-4" /> Recompensa de 100% já resgatada!
+                </span>
+              ) : null}
+            </div>
+
+            {pages.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#111315]/10">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {pages.map((p, idx) => (
+                    <button
+                      key={p.id}
+                      onClick={() => {
+                        setViewAllPages(false);
+                        setActivePageIndex(idx);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
+                        !viewAllPages && activePageIndex === idx
+                          ? 'bg-[#0E7C3A] text-white border-[#111315] shadow-[2px_2px_0px_#111315]'
+                          : 'bg-[#FAF8F2] border-[#111315]/20 hover:border-[#111315]'
+                      }`}
+                    >
+                      <span className="opacity-75">Pág. {p.pageNumber}</span>
+                      <span className="hidden sm:inline">• {p.title}</span>
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setViewAllPages((v) => !v)}
+                    className={`px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1 ${
+                      viewAllPages
+                        ? 'bg-[#111315] text-[#F9C80E] border-[#111315]'
+                        : 'bg-white border-[#111315]/25 hover:border-[#111315]'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" /> Grade Geral
+                  </button>
+                </div>
+
+                {!viewAllPages && pages.length > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      disabled={activePageIndex === 0}
+                      onClick={() => setActivePageIndex((i) => Math.max(0, i - 1))}
+                      className="p-2 rounded-lg border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <span className="text-xs font-extrabold px-2">
+                      {activePageIndex + 1} / {pages.length}
+                    </span>
+                    <button
+                      disabled={activePageIndex >= pages.length - 1}
+                      onClick={() => setActivePageIndex((i) => Math.min(pages.length - 1, i + 1))}
+                      className="p-2 rounded-lg border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#111315]/10">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'ALL', label: `Todas (${slots.length})` },
+                    { id: 'OWNED', label: `Obtidas (${activeAlbum.collectedCount})` },
+                    { id: 'MISSING', label: `Faltando (${activeAlbum.totalStickers - activeAlbum.collectedCount})` },
+                    { id: 'DUP', label: `Repetidas (${activeAlbum.duplicatesCount})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => setFilterOwn(f.id)}
+                    className={`px-3 py-1 rounded-lg text-xs font-extrabold border-2 transition cursor-pointer ${
+                      filterOwn === f.id
+                        ? 'bg-[#111315] text-[#F9C80E] border-[#111315]'
+                        : 'bg-[#FAF8F2] border-[#111315]/20 hover:border-[#111315]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 text-[#111315]/50" />
+                <select
+                  value={filterRarity}
+                  onChange={(e) => setFilterRarity(e.target.value)}
+                  className="px-3 py-1 rounded-lg border-2 border-[#111315] bg-white text-xs font-bold"
+                >
+                  <option value="ALL">Todas as Raridades</option>
+                  {(Object.keys(RARITY_META) as Rarity[]).map((r) => (
+                    <option key={r} value={r}>
+                      {RARITY_META[r].label} ({RARITY_META[r].effectHint})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* THEMED ALBUM PAGE CANVAS */}
+          <div
+            className="relative rounded-2xl border-3 border-[#111315] shadow-[6px_6px_0px_#111315] overflow-hidden p-5 sm:p-7 transition-colors duration-300"
+            style={{ backgroundColor: !viewAllPages && currentPage ? currentPage.bgColor : '#FAF8F2' }}
+          >
+            {!viewAllPages && currentPage?.bgImageUrl && (
+              <img
+                src={currentPage.bgImageUrl}
+                alt={currentPage.title}
+                className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+                style={{ opacity: Math.min(0.65, Math.max(0.06, (currentPage.bgOpacity ?? 22) / 100)) }}
+              />
+            )}
+            <div
+              className={`absolute inset-0 pointer-events-none ${
+                pageDark ? 'halftone-light opacity-10' : 'halftone-overlay opacity-15'
+              }`}
+            />
+
+            {/* Page Title Header */}
+            <div className="relative z-10 flex flex-wrap items-end justify-between gap-3 mb-5 pb-3.5 border-b-2 border-current/15">
+              <div className={pageDark ? 'text-white' : 'text-[#111315]'}>
+                <span
+                  className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-widest mb-1.5 border ${
+                    pageDark
+                      ? 'bg-[#F9C80E] text-[#111315] border-[#111315]'
+                      : 'bg-[#111315] text-[#F9C80E] border-[#111315]'
+                  }`}
+                >
+                  {viewAllPages || hasFilters
+                    ? `COLEÇÃO COMPLETA • ${activeAlbum.name}`
+                    : `PÁGINA ${currentPage?.pageNumber || 1} DE ${pages.length} • ${currentPage?.themeStyle || 'EDITORIAL'}`}
+                </span>
+                <h3 className="font-display text-3xl sm:text-4xl tracking-wide leading-none">
+                  {viewAllPages || hasFilters ? 'FIGURINHAS DO ÁLBUM' : currentPage?.title || activeAlbum.name}
+                </h3>
+                {!viewAllPages && !hasFilters && currentPage?.subtitle && (
+                  <p className={`text-xs sm:text-sm mt-1 max-w-2xl ${pageDark ? 'text-white/80' : 'text-[#111315]/75'}`}>
+                    {currentPage.subtitle}
+                  </p>
+                )}
+              </div>
+
+              {!viewAllPages && pages.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    disabled={activePageIndex === 0}
+                    onClick={() => setActivePageIndex((i) => Math.max(0, i - 1))}
+                    className="comic-btn px-3 py-1.5 rounded-xl bg-white text-[#111315] text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" /> Anterior
+                  </button>
+                  <button
+                    disabled={activePageIndex >= pages.length - 1}
+                    onClick={() => setActivePageIndex((i) => Math.min(pages.length - 1, i + 1))}
+                    className="comic-btn px-3 py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                  >
+                    Próxima <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* DESKTOP FREEFORM ALBUM SPREAD CANVAS (Exact Admin x, y, angle, uniform size & composite frames!) */}
+            {useFreeformCanvas ? (
+              <>
+                <div className="hidden md:block relative z-10 w-full aspect-[16/9] min-h-[540px]">
+                  {canvasUnits.map((unit) => {
+                    if (unit.kind === 'SLOT') {
+                      const sl = unit.slot;
+                      const st = unit.sticker || makeFallbackSticker(sl);
+                      const isLand = sl.orientation === 'LANDSCAPE';
+                      const widthPct = isLand ? LANDSCAPE_W : PORTRAIT_W;
+
+                      return (
+                        <div
+                          key={sl.id}
+                          style={{
+                            left: `${sl.x}%`,
+                            top: `${sl.y}%`,
+                            width: `${widthPct}%`,
+                            transform: `translate(-50%, -50%) rotate(${sl.angle || 0}deg)`,
+                          }}
+                          className="absolute group transition-transform duration-200 hover:z-30"
+                        >
+                          <StickerCard
+                            sticker={{ ...st, orientation: sl.orientation }}
+                            size="md"
+                            locked={!st.owned}
+                            onClick={() => {
+                              if (st.owned) setInspecting(st);
+                              else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando! Abra pacotes ou troque no Mercado.`, 'info');
+                            }}
+                          />
+                          {st.owned && (
+                            <button
+                              type="button"
+                              onClick={() => setInspecting(st)}
+                              className="opacity-0 group-hover:opacity-100 transition absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-40 px-2.5 py-0.5 rounded-full bg-[#111315] text-[#F9C80E] border border-[#F9C80E] text-[9px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shadow cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" /> Ver Figurinha
+                            </button>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    // Composite Frame (2-part or 4-part) using uniform physical tile sizes!
+                    const isQuad = unit.layout === 'QUAD_2X2';
+                    const isVert = unit.layout === 'DUO_VERTICAL';
+                    const ownedCount = unit.items.filter((x) => x.sticker?.owned).length;
+                    const allOwned = ownedCount === unit.items.length;
+                    const firstSticker = unit.items[0]?.sticker;
+                    const frameTitle =
+                      firstSticker?.name.replace(/\s*\(Parte.*?\)|\s*\(\d+\/\d+\)/gi, '') || 'Quadro Composto';
+
+                    // Width scales proportionally to uniform single-card width!
+                    const frameWidthPct = isQuad
+                      ? LANDSCAPE_W * 2
+                      : isVert
+                        ? PORTRAIT_W
+                        : PORTRAIT_W * 2;
+
+                    return (
+                      <div
+                        key={unit.group}
+                        style={{
+                          left: `${unit.x}%`,
+                          top: `${unit.y}%`,
+                          width: `${frameWidthPct}%`,
+                          transform: `translate(-50%, -50%) rotate(${unit.angle || 0}deg)`,
+                        }}
+                        className={`absolute rounded-2xl border-3 p-2 transition hover:z-30 ${
+                          allOwned
+                            ? 'border-[#F9C80E] bg-[#111315] shadow-[0_0_24px_rgba(249,200,14,0.38)]'
+                            : 'border-[#111315] bg-white/95 shadow-[4px_4px_0px_#111315]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5 mb-1.5 px-0.5">
+                          <span className={`font-display text-sm truncate flex items-center gap-1 ${allOwned ? 'text-white' : 'text-[#111315]'}`}>
+                            <Puzzle className={`w-3.5 h-3.5 shrink-0 ${allOwned ? 'text-[#F9C80E]' : 'text-[#0E7C3A]'}`} />
+                            {frameTitle}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${
+                              allOwned ? 'bg-[#F9C80E] text-[#111315]' : 'bg-[#111315] text-white'
+                            }`}
+                          >
+                            {allOwned ? 'COMPLETO!' : `${ownedCount}/${unit.items.length}`}
+                          </span>
+                        </div>
+
+                        <div
+                          className={`grid ${
+                            isVert ? 'grid-cols-1' : 'grid-cols-2'
+                          } gap-0 rounded-xl overflow-hidden border-2 border-[#111315]`}
+                        >
+                          {unit.items.map(({ slot, sticker }) => {
+                            const st = sticker || makeFallbackSticker(slot);
+                            return (
+                              <StickerCard
+                                key={slot.id}
+                                sticker={{ ...st, orientation: slot.orientation }}
+                                size="md"
+                                seamless
+                                locked={!st.owned}
+                                onClick={() => {
+                                  if (st.owned) setInspecting(st);
+                                  else
+                                    notify(
+                                      `Falta a figurinha #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`,
+                                      'info'
+                                    );
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Mobile Clean Uniform Fallback */}
+                <div className="grid md:hidden grid-cols-2 gap-4 relative z-10 items-center">
+                  {(currentPage?.slots || []).map((sl) => {
+                    const st = stickerByNumber.get(sl.stickerNumber) || makeFallbackSticker(sl);
+                    return (
+                      <div key={sl.id} className={sl.orientation === 'LANDSCAPE' ? 'col-span-2' : 'col-span-1'}>
+                        <StickerCard
+                          sticker={{ ...st, orientation: sl.orientation }}
+                          size="md"
+                          locked={!st.owned}
+                          onClick={() => {
+                            if (st.owned) setInspecting(st);
+                            else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando!`, 'info');
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              /* Uniform Grid View (when "Grade Geral" or filters are active) */
+              <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5 items-center">
+                {filteredSlots.map((st) => (
+                  <div key={st.id} className="flex justify-center">
+                    <StickerCard
+                      sticker={st}
+                      size="md"
+                      locked={!st.owned}
+                      onClick={() => {
+                        if (st.owned) setInspecting(st);
+                        else notify('Figurinha faltando! Abra pacotes ou troque no Mercado.', 'info');
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Blurred-Backdrop Album Book Reader (Cover + 3D Page Flip + Sticker Inspection) */}
+      {activeAlbum && (
+        <AlbumBookViewer
+          open={bookReaderOpen}
+          album={activeAlbum}
+          pages={pages}
+          slots={slots}
+          onClose={() => setBookReaderOpen(false)}
+          onInspectSticker={(st) => setInspecting(st)}
+          onMissingSlotClick={(num) =>
+            notify(`Figurinha #${String(num).padStart(2, '0')} faltando! Abra pacotes ou procure no Mercado.`, 'info')
+          }
+        />
+      )}
+
+      {/* Enlarged Sticker Inspection Modal */}
+      {inspecting && (
+        <div
+          className="fixed inset-0 z-50 bg-[#111315]/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setInspecting(null)}
+        >
+          <div
+            className="w-full max-w-3xl comic-card bg-[#FAF8F2] p-6 sm:p-8 relative my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setInspecting(null)}
+              className="absolute top-4 right-4 p-2 rounded-full border-2 border-[#111315] bg-white hover:bg-[#F9C80E] transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="grid md:grid-cols-12 gap-7 items-center">
+              <div className="md:col-span-6 flex justify-center py-4">
+                <StickerCard sticker={inspecting} size="lg" showQuantityBadge={false} />
+              </div>
+
+              <div className="md:col-span-6 space-y-4">
+                <div>
+                  <span
+                    className="inline-block px-2.5 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider border border-[#111315]"
+                    style={{
+                      backgroundColor: RARITY_META[inspecting.rarity]?.badgeBg,
+                      color: RARITY_META[inspecting.rarity]?.badgeText,
+                    }}
+                  >
+                    {RARITY_META[inspecting.rarity]?.label} • {RARITY_META[inspecting.rarity]?.effectHint}
+                  </span>
+
+                  <h3 className="font-display text-3xl sm:text-4xl mt-2.5 leading-none">
+                    #{String(inspecting.number).padStart(2, '0')} {inspecting.name}
+                  </h3>
+
+                  {inspecting.description && (
+                    <p className="text-sm font-bold text-[#0E7C3A] mt-1.5">{inspecting.description}</p>
+                  )}
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border-2 border-[#111315] shadow-[3px_3px_0px_#111315]">
+                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#111315]/55 mb-1">
+                    Ficha & Curiosidade Histórica
+                  </p>
+                  <p className="text-sm leading-relaxed text-[#111315]/85">
+                    {inspecting.curiosity || 'Figurinha colecionável oficial do portal Almanaque Fut.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="p-2.5 rounded-xl bg-white border border-[#111315]/20">
+                    <p className="text-[10px] font-bold uppercase text-[#111315]/50">Tipo</p>
+                    <p className="font-display text-lg truncate">{inspecting.category || 'Geral'}</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#111315]/20">
+                    <p className="text-[10px] font-bold uppercase text-[#111315]/50">Formato</p>
+                    <p className="font-display text-lg text-[#0E7C3A]">
+                      {inspecting.compositeType === 'QUAD_2X2'
+                        ? '4 Partes'
+                        : inspecting.compositeType === 'DUO_HORIZONTAL' ||
+                            inspecting.compositeType === 'DUO_VERTICAL'
+                          ? '2 Partes'
+                          : inspecting.orientation === 'LANDSCAPE'
+                            ? 'Horizontal'
+                            : 'Vertical'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#111315]/20">
+                    <p className="text-[10px] font-bold uppercase text-[#111315]/50">Na Coleção</p>
+                    <p className="font-display text-lg">x{inspecting.quantity || 1}</p>
+                  </div>
+                </div>
+
+                {(inspecting.quantity ?? 0) > 1 && (
+                  <div className="pt-2 space-y-2">
+                    <p className="text-xs font-extrabold text-[#0E7C3A]">
+                      Você possui {(inspecting.quantity ?? 1) - 1} cópia(s) repetida(s)!
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => handleQuickSell(inspecting)}
+                        disabled={quickSelling}
+                        className="comic-btn flex-1 px-3 py-2 rounded-xl bg-[#F9C80E] text-[#111315] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Coins className="w-4 h-4" />
+                        Venda Rápida (+{quickSellPrice} {currency})
+                      </button>
+                      <Link
+                        to="/mercado"
+                        onClick={() => setInspecting(null)}
+                        className="comic-btn flex-1 px-3 py-2 rounded-xl bg-[#111315] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Repeat className="w-4 h-4 text-[#00B4D8]" />
+                        Anunciar / Trocar
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

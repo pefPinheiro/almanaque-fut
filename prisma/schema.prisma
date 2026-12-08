@@ -1,0 +1,405 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  username     String    @unique
+  email        String    @unique
+  passwordHash String
+  role         String    @default("USER") // "USER" | "ADMIN"
+  status       String    @default("ACTIVE") // "ACTIVE" | "SUSPENDED"
+  coins        Int       @default(500)
+  avatarUrl    String?
+  lastLoginAt  DateTime?
+  loginCount   Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  team              UserTeam?
+  bets              Bet[]
+  userStickers      UserSticker[]
+  userPacks         UserPack[]
+  listingsAsSeller  MarketListing[]    @relation("SellerListings")
+  listingsAsBuyer   MarketListing[]    @relation("BuyerListings")
+  tradesSent        TradeOffer[]       @relation("TradesSent")
+  tradesReceived    TradeOffer[]       @relation("TradesReceived")
+  albumRewards      AlbumRewardClaim[]
+  roundScores       RoundScore[]
+  competitionScores CompetitionScore[]
+  coinTransactions  CoinTransaction[]
+  promoRedemptions  PromoRedemption[]
+  accessLogs        AccessLog[]
+}
+
+model AccessLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String   // "LOGIN" | "REGISTER" | "PACK_OPEN" | "MARKET_BUY" | "TRADE_ACCEPT" | "PROMO_REDEEM" | "ADMIN_ACTION"
+  details   String   @default("")
+  ipAddress String   @default("127.0.0.1")
+  userAgent String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model SiteConfig {
+  id                 Int      @id @default(1)
+  siteName           String   @default("Almanaque Fut")
+  currencyName       String   @default("FUT")
+  currencySymbol     String   @default("FUT")
+  initialCoins       Int      @default(500)
+  marketFeePercent   Int      @default(5)
+  defaultMatchReward Int      @default(50)
+  defaultAlbumReward Int      @default(600)
+  primaryColor       String   @default("#0E7C3A")
+  secondaryColor     String   @default("#F9C80E")
+  accentColor        String   @default("#00B4D8")
+  heroBadge          String   @default("TEMPORADA 2027 • PORTAL RECREATIVO OFICIAL")
+  heroTitle          String   @default("HISTÓRIA, PALPITES & FIGURINHAS DO FUTEBOL BRASILEIRO")
+  heroSubtitle       String   @default("Dê seus palpites recreativos na rodada, ganhe moedas FUT, colecione figurinhas exclusivas em álbuns interativos, personalize seu clube e acompanhe os vídeos do canal.")
+  heroCtaText        String   @default("Palpitar na Rodada")
+  heroImageUrl       String   @default("/assets/generated/hero-banner.jpg")
+  modulesJson        String
+  quickSellValuesJson String
+  updatedAt          DateTime @updatedAt
+}
+
+model TeamMold {
+  id          String   @id @default(cuid())
+  type        String   // "SHIELD" | "JERSEY"
+  code        String   @unique
+  name        String
+  description String   @default("")
+  configJson  String
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model UserTeam {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clubName         String   @default("Atlético Almanaque")
+  clubTag          String   @default("ALM")
+  shieldCode       String   @default("classic")
+  jerseyCode       String   @default("vertical-stripes")
+  primaryColor     String   @default("#0E7C3A")
+  secondaryColor   String   @default("#F9C80E")
+  accentColor      String   @default("#111315")
+  visualConfigJson String   @default("{}") // { shieldPattern, shieldIcon, stars, borderStyle, motto }
+  updatedAt        DateTime @updatedAt
+}
+
+model Team {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  shortName      String   @default("CLB")
+  crestUrl       String   @default("")
+  primaryColor   String   @default("#0E7C3A")
+  secondaryColor String   @default("#F9C80E")
+  leagueTag      String   @default("Brasileirão")
+  createdAt      DateTime @default(now())
+}
+
+model Competition {
+  id          String             @id @default(cuid())
+  name        String
+  type        String             @default("LIGA") // "LIGA" | "COPA" | "INTERNACIONAL" | "ESPECIAL"
+  season      String             @default("2027")
+  country     String             @default("Brasil")
+  logoUrl     String             @default("")
+  description String             @default("")
+  active      Boolean            @default(true)
+  createdAt   DateTime           @default(now())
+  rounds      Round[]
+  scores      CompetitionScore[]
+}
+
+model Round {
+  id            String       @id @default(cuid())
+  competitionId String
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  number        Int
+  name          String
+  isActive      Boolean      @default(false)
+  status        String       @default("ACTIVE") // "UPCOMING" | "ACTIVE" | "FINISHED"
+  createdAt     DateTime     @default(now())
+  matches       Match[]
+  scores        RoundScore[]
+}
+
+model Match {
+  id           String   @id @default(cuid())
+  roundId      String
+  round        Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  homeTeam     String
+  homeCrestUrl String   @default("")
+  homeColor    String   @default("#0E7C3A")
+  awayTeam     String
+  awayCrestUrl String   @default("")
+  awayColor    String   @default("#0077B6")
+  matchDate    DateTime
+  coinsReward  Int      @default(50)
+  pointsReward Int      @default(15)
+  status       String   @default("SCHEDULED") // "SCHEDULED" | "FINISHED"
+  result       String?  // "HOME_WIN" | "DRAW" | "AWAY_WIN"
+  homeScore    Int?
+  awayScore    Int?
+  createdAt    DateTime @default(now())
+  bets         Bet[]
+}
+
+model Bet {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId      String
+  match        Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  prediction   String   // "HOME_WIN" | "DRAW" | "AWAY_WIN"
+  status       String   @default("PENDING") // "PENDING" | "WON" | "LOST"
+  coinsEarned  Int      @default(0)
+  pointsEarned Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, matchId])
+}
+
+model RoundScore {
+  id        String @id @default(cuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roundId   String
+  round     Round  @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  points    Int    @default(0)
+  hits      Int    @default(0)
+  totalBets Int    @default(0)
+  coinsWon  Int    @default(0)
+
+  @@unique([userId, roundId])
+}
+
+model CompetitionScore {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competitionId String
+  competition   Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  points        Int         @default(0)
+  hits          Int         @default(0)
+  totalBets     Int         @default(0)
+  coinsWon      Int         @default(0)
+
+  @@unique([userId, competitionId])
+}
+
+model Album {
+  id               String             @id @default(cuid())
+  name             String
+  slug             String             @unique
+  description      String             @default("")
+  coverUrl         String
+  completionReward Int                @default(600)
+  active           Boolean            @default(true)
+  sortOrder        Int                @default(0)
+  createdAt        DateTime           @default(now())
+  pages            AlbumPage[]
+  stickers         Sticker[]
+  packs            PackType[]
+  claimedRewards   AlbumRewardClaim[]
+}
+
+model AlbumPage {
+  id         String    @id @default(cuid())
+  albumId    String
+  album      Album     @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  pageNumber Int
+  title      String
+  subtitle   String    @default("")
+  bgImageUrl String    @default("")
+  bgColor    String    @default("#FAF6EB")
+  bgOpacity  Int       @default(25)
+  themeStyle String    @default("EDITORIAL") // "EDITORIAL" | "ESTADIO" | "VINTAGE" | "GRAFITE" | "NOITE"
+  slotsJson  String    @default("[]") // AlbumSlotConfig[]: exact uniform-size slots, x/y, orientation, angle, compositeGroup
+  createdAt  DateTime  @default(now())
+  stickers   Sticker[]
+
+  @@unique([albumId, pageNumber])
+}
+
+model Sticker {
+  id               String          @id @default(cuid())
+  albumId          String
+  album            Album           @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  pageId           String?
+  page             AlbumPage?      @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  number           Int             // Maps directly to AlbumPage slot with matching stickerNumber!
+  name             String
+  category         String          @default("Jogador")
+  description      String          @default("")
+  imageUrl         String
+  curiosity        String          @default("")
+  rarity           String          @default("COMMON") // "COMMON" | "UNCOMMON" | "RARE" | "EPIC_GOLD" | "EPIC_INK" | "LEGENDARY"
+  orientation      String          @default("PORTRAIT") // "PORTRAIT" | "LANDSCAPE"
+  compositeType    String          @default("SINGLE") // "SINGLE" | "DUO_HORIZONTAL" | "DUO_VERTICAL" | "QUAD_2X2"
+  compositeGroup   String?
+  compositeIndex   Int?
+  compositeUseCrop Boolean         @default(false)
+  createdAt        DateTime        @default(now())
+  userStickers     UserSticker[]
+  listings         MarketListing[]
+  promoCodes       PromoCode[]
+
+  @@unique([albumId, number])
+}
+
+model UserSticker {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stickerId  String
+  sticker    Sticker  @relation(fields: [stickerId], references: [id], onDelete: Cascade)
+  quantity   Int      @default(1)
+  obtainedAt DateTime @default(now())
+
+  @@unique([userId, stickerId])
+}
+
+model AlbumRewardClaim {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  albumId     String
+  album       Album    @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  rewardCoins Int
+  claimedAt   DateTime @default(now())
+
+  @@unique([userId, albumId])
+}
+
+model PackType {
+  id                String          @id @default(cuid())
+  name              String
+  description       String          @default("")
+  imageUrl          String
+  price             Int
+  stickerCount      Int             @default(4)
+  scope             String          @default("GENERAL") // "ALBUM_SPECIFIC" | "MULTI_ALBUM" | "GENERAL" | "CUSTOM_STICKERS"
+  albumId           String?
+  album             Album?          @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  albumIdsJson      String          @default("[]") // When scope === "MULTI_ALBUM"
+  stickerIdsJson    String          @default("[]") // When scope === "CUSTOM_STICKERS"
+  filterCategory    String?         // Optional thematic tag (e.g., "Estádio", "Jogador")
+  rarityWeightsJson String
+  active            Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  userPacks         UserPack[]
+  listings          MarketListing[]
+  promoCodes        PromoCode[]
+}
+
+model UserPack {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  packTypeId String
+  packType   PackType @relation(fields: [packTypeId], references: [id], onDelete: Cascade)
+  quantity   Int      @default(1)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, packTypeId])
+}
+
+model PromoCode {
+  id          String            @id @default(cuid())
+  code        String            @unique
+  description String            @default("")
+  rewardType  String            // "COINS" | "STICKER" | "PACK"
+  coinsAmount Int               @default(0)
+  stickerId   String?
+  sticker     Sticker?          @relation(fields: [stickerId], references: [id], onDelete: SetNull)
+  packTypeId  String?
+  packType    PackType?         @relation(fields: [packTypeId], references: [id], onDelete: SetNull)
+  rewardQty   Int               @default(1)
+  expiresAt   DateTime
+  maxUses     Int?
+  usedCount   Int               @default(0)
+  active      Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  redemptions PromoRedemption[]
+}
+
+model PromoRedemption {
+  id          String    @id @default(cuid())
+  promoCodeId String
+  promoCode   PromoCode @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redeemedAt  DateTime  @default(now())
+
+  @@unique([promoCodeId, userId])
+}
+
+model MarketListing {
+  id         String    @id @default(cuid())
+  sellerId   String
+  seller     User      @relation("SellerListings", fields: [sellerId], references: [id], onDelete: Cascade)
+  buyerId    String?
+  buyer      User?     @relation("BuyerListings", fields: [buyerId], references: [id], onDelete: SetNull)
+  itemType   String    // "STICKER" | "PACK"
+  stickerId  String?
+  sticker    Sticker?  @relation(fields: [stickerId], references: [id], onDelete: Cascade)
+  packTypeId String?
+  packType   PackType? @relation(fields: [packTypeId], references: [id], onDelete: Cascade)
+  price      Int
+  status     String    @default("ACTIVE") // "ACTIVE" | "SOLD" | "CANCELLED"
+  createdAt  DateTime  @default(now())
+  soldAt     DateTime?
+}
+
+model TradeOffer {
+  id                    String    @id @default(cuid())
+  proposerId            String
+  proposer              User      @relation("TradesSent", fields: [proposerId], references: [id], onDelete: Cascade)
+  recipientId           String
+  recipient             User      @relation("TradesReceived", fields: [recipientId], references: [id], onDelete: Cascade)
+  offeredStickersJson   String
+  requestedStickersJson String
+  message               String    @default("")
+  status                String    @default("PENDING") // "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED"
+  createdAt             DateTime  @default(now())
+  resolvedAt            DateTime?
+}
+
+model Video {
+  id           String   @id @default(cuid())
+  title        String
+  youtubeUrl   String
+  youtubeId    String
+  embedUrl     String
+  thumbnailUrl String
+  category     String   @default("História")
+  description  String   @default("")
+  featured     Boolean  @default(false)
+  publishedAt  DateTime @default(now())
+  createdAt    DateTime @default(now())
+}
+
+model CoinTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount      Int
+  type        String
+  description String
+  createdAt   DateTime @default(now())
+}
