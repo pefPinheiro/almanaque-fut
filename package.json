@@ -12,6 +12,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:setup": "prisma generate && prisma db push && tsx prisma/seed.ts",
     "build": "tsc -p tsconfig.client.json --noEmit && vite build",
+    "postinstall": "prisma generate",
     "start": "tsx server/index.ts"
   },
   "dependencies": {
