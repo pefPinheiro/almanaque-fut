@@ -4,20 +4,37 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { clearAuthCookie, requireAuth, setAuthCookie, signToken } from '../lib/auth';
 import { logActivity } from '../lib/audit';
+import {
+  checkSupabaseEmailConfirmed,
+  resendSupabaseConfirmationEmail,
+  sendSupabaseConfirmationEmail,
+  verifySupabaseAccessToken,
+} from '../lib/supabaseAuth';
 
 const router = Router();
 
-const registerSchema = z.object({
-  name: z.string().min(2, 'Nome muito curto').max(60),
-  username: z
-    .string()
-    .min(3, 'Usuário deve ter pelo menos 3 caracteres')
-    .max(24)
-    .regex(/^[a-zA-Z0-9_]+$/, 'Use apenas letras, números e underline no usuário'),
-  email: z.string().email('E-mail inválido'),
-  password: z.string().min(6, 'Senha deve ter pelo menos 6 caracteres'),
-  clubName: z.string().min(2).max(40).optional(),
-});
+const registerSchema = z
+  .object({
+    name: z.string().min(2, 'Nome muito curto').max(60),
+    username: z
+      .string()
+      .min(3, 'Usuário deve ter pelo menos 3 caracteres')
+      .max(24)
+      .regex(/^[a-zA-Z0-9_]+$/, 'Use apenas letras, números e underline no usuário'),
+    email: z.string().email('E-mail inválido'),
+    confirmEmail: z.string().email('Confirmação de e-mail inválida'),
+    password: z.string().min(6, 'Senha deve ter pelo menos 6 caracteres'),
+    confirmPassword: z.string().min(6, 'Confirme sua senha'),
+    clubName: z.string().min(2).max(40).optional(),
+  })
+  .refine((d) => d.email.toLowerCase().trim() === d.confirmEmail.toLowerCase().trim(), {
+    message: 'Os e-mails informados não coincidem.',
+    path: ['confirmEmail'],
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    message: 'As senhas informadas não coincidem.',
+    path: ['confirmPassword'],
+  });
 
 const loginSchema = z.object({
   email: z.string().min(3),
@@ -63,9 +80,10 @@ router.post('/register', async (req, res) => {
           passwordHash,
           role: 'USER',
           status: 'ACTIVE',
+          emailVerified: false,
           coins: initialCoins,
-          lastLoginAt: new Date(),
-          loginCount: 1,
+          lastLoginAt: null,
+          loginCount: 0,
           team: {
             create: {
               clubName: safeClub,
@@ -107,21 +125,21 @@ router.post('/register', async (req, res) => {
       return created;
     });
 
-    await logActivity(req, user.id, 'REGISTER', `Nova conta cadastrada (+${initialCoins} ${config?.currencySymbol || 'FUT'})`);
+    await logActivity(req, user.id, 'REGISTER', `Nova conta cadastrada (+${initialCoins} ${config?.currencySymbol || 'FUT'}) — aguardando confirmação de e-mail`);
 
-    const token = signToken(user.id, user.role);
-    setAuthCookie(res, token);
+    const reqOrigin =
+      (typeof req.headers.origin === 'string' && req.headers.origin) ||
+      (req.headers.host ? `${req.protocol}://${req.headers.host}` : undefined);
+
+    const supa = await sendSupabaseConfirmationEmail(normalizedEmail, password, reqOrigin);
 
     return res.status(201).json({
-      user: {
-        id: user.id,
-        name: user.name,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        coins: user.coins,
-        team: user.team,
-      },
+      requiresEmailConfirmation: true,
+      email: user.email,
+      emailSent: supa.sent,
+      message: supa.sent
+        ? 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Confirme antes de fazer login.'
+        : supa.error || 'Conta criada! Confirme seu e-mail para liberar o acesso.',
     });
   } catch (err) {
     console.error('Register error:', err);
@@ -150,6 +168,22 @@ router.post('/login', async (req, res) => {
     const ok = await bcrypt.compare(parsed.data.password, user.passwordHash);
     if (!ok) return res.status(401).json({ error: 'Credenciais inválidas.' });
 
+    if (!user.emailVerified) {
+      const confirmedInSupabase = await checkSupabaseEmailConfirmed(user.email, parsed.data.password);
+      if (confirmedInSupabase) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerified: true },
+        });
+      } else {
+        return res.status(403).json({
+          error: 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada ou pasta de spam.',
+          needsEmailConfirmation: true,
+          email: user.email,
+        });
+      }
+    }
+
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date(), loginCount: { increment: 1 } },
@@ -174,6 +208,59 @@ router.post('/login', async (req, res) => {
   } catch (err) {
     console.error('Login error:', err);
     return res.status(500).json({ error: 'Erro interno ao autenticar.' });
+  }
+});
+
+router.post('/resend-confirmation', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').toLowerCase().trim();
+    if (!email) {
+      return res.status(400).json({ error: 'Informe o e-mail cadastrado.' });
+    }
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.status(404).json({ error: 'Nenhuma conta encontrada com este e-mail.' });
+    }
+    if (user.emailVerified) {
+      return res.json({ alreadyVerified: true, message: 'Este e-mail já está confirmado. Você já pode entrar!' });
+    }
+
+    const reqOrigin =
+      (typeof req.headers.origin === 'string' && req.headers.origin) ||
+      (req.headers.host ? `${req.protocol}://${req.headers.host}` : undefined);
+
+    const supa = await resendSupabaseConfirmationEmail(email, reqOrigin);
+    if (!supa.sent) {
+      return res.status(400).json({ error: supa.error || 'Não foi possível reenviar o e-mail.' });
+    }
+
+    return res.json({ ok: true, message: 'E-mail de confirmação reenviado! Verifique sua caixa de entrada e spam.' });
+  } catch (err) {
+    console.error('Resend confirmation error:', err);
+    return res.status(500).json({ error: 'Erro ao reenviar e-mail de confirmação.' });
+  }
+});
+
+router.post('/confirm-token', async (req, res) => {
+  try {
+    const accessToken = String(req.body?.accessToken || '').trim();
+    if (!accessToken) {
+      return res.status(400).json({ error: 'Token de confirmação ausente.' });
+    }
+    const confirmedEmail = await verifySupabaseAccessToken(accessToken);
+    if (!confirmedEmail) {
+      return res.status(400).json({ error: 'Link de confirmação inválido ou expirado.' });
+    }
+
+    await prisma.user.updateMany({
+      where: { email: confirmedEmail },
+      data: { emailVerified: true },
+    });
+
+    return res.json({ ok: true, email: confirmedEmail, message: 'E-mail confirmado com sucesso! Já pode entrar.' });
+  } catch (err) {
+    console.error('Confirm token error:', err);
+    return res.status(500).json({ error: 'Erro ao validar confirmação de e-mail.' });
   }
 });
 

@@ -108,6 +108,7 @@ router.get('/users', async (_req, res) => {
         email: true,
         role: true,
         status: true,
+        emailVerified: true,
         coins: true,
         lastLoginAt: true,
         loginCount: true,
@@ -144,6 +145,7 @@ router.get('/users/:id/details', async (req, res) => {
         email: true,
         role: true,
         status: true,
+        emailVerified: true,
         coins: true,
         lastLoginAt: true,
         loginCount: true,
@@ -166,7 +168,7 @@ router.get('/users/:id/details', async (req, res) => {
 router.put('/users/:id', async (req, res) => {
   try {
     const targetId = String(req.params.id);
-    const { role, status } = req.body;
+    const { role, status, emailVerified } = req.body;
 
     if (targetId === req.user!.id && (role === 'USER' || status === 'SUSPENDED')) {
       return res.status(400).json({ error: 'Você não pode rebaixar ou suspender sua própria conta Admin.' });
@@ -177,8 +179,9 @@ router.put('/users/:id', async (req, res) => {
       data: {
         ...(role && ['USER', 'ADMIN'].includes(role) ? { role } : {}),
         ...(status && ['ACTIVE', 'SUSPENDED'].includes(status) ? { status } : {}),
+        ...(typeof emailVerified === 'boolean' ? { emailVerified } : {}),
       },
-      select: { id: true, name: true, username: true, role: true, status: true, coins: true },
+      select: { id: true, name: true, username: true, role: true, status: true, emailVerified: true, coins: true },
     });
 
     await logActivity(

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, Sparkles, UserCheck, ArrowRight, Coins } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, Coins, MailCheck, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
 
@@ -9,18 +9,76 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [clubName, setClubName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
+  const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState('');
 
   const { refreshMe, config, notify } = useApp();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Detect Supabase email confirmation redirect (#access_token=... or ?email_confirmed=1)
+  useEffect(() => {
+    const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const searchParams = new URLSearchParams(location.search);
+    const accessToken = hashParams.get('access_token');
+    const confirmedFlag = searchParams.get('email_confirmed');
+
+    if (accessToken) {
+      api<{ email?: string; message?: string }>('/api/auth/confirm-token', {
+        method: 'POST',
+        body: JSON.stringify({ accessToken }),
+      })
+        .then((res) => {
+          setMode('login');
+          setPendingConfirmationEmail('');
+          if (res.email) setEmail(res.email);
+          setInfoMessage(res.message || 'E-mail confirmado com sucesso! Agora você já pode entrar.');
+          window.history.replaceState({}, '', '/login');
+        })
+        .catch(() => {
+          setInfoMessage('Link processado! Faça login com seu e-mail e senha.');
+        });
+    } else if (confirmedFlag === '1') {
+      setMode('login');
+      setInfoMessage('E-mail confirmado! Faça login com seu e-mail e senha.');
+    }
+  }, [location.hash, location.search]);
+
+  const handleResendConfirmation = async () => {
+    const targetEmail = (pendingConfirmationEmail || email).trim();
+    if (!targetEmail) return;
+    setResending(true);
+    setError('');
+    try {
+      const res = await api<{ message: string; alreadyVerified?: boolean }>(
+        '/api/auth/resend-confirmation',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email: targetEmail }),
+        }
+      );
+      setInfoMessage(res.message);
+      if (res.alreadyVerified) setPendingConfirmationEmail('');
+      notify(res.message);
+    } catch (err: any) {
+      setError(err.message || 'Não foi possível reenviar o e-mail.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const submitLogin = async (loginEmail: string, loginPassword: string) => {
     setError('');
+    setInfoMessage('');
     setSubmitting(true);
     try {
       const data = await api('/api/auth/login', {
@@ -35,7 +93,11 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
         navigate('/');
       }
     } catch (err: any) {
-      setError(err.message || 'Erro ao fazer login.');
+      const msg = err.message || 'Erro ao fazer login.';
+      setError(msg);
+      if (msg.toLowerCase().includes('confirme seu e-mail')) {
+        setPendingConfirmationEmail(loginEmail.trim());
+      }
     } finally {
       setSubmitting(false);
     }
@@ -49,19 +111,54 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     }
 
     setError('');
+    setInfoMessage('');
+
+    if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+      setError('Os e-mails informados não coincidem. Verifique e tente novamente.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('As senhas informadas não coincidem. Digite novamente.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const data = await api('/api/auth/register', {
+      const data = await api<{
+        requiresEmailConfirmation?: boolean;
+        email?: string;
+        message?: string;
+      }>('/api/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, username, email, password, clubName }),
+        body: JSON.stringify({
+          name,
+          username,
+          email,
+          confirmEmail,
+          password,
+          confirmPassword,
+          clubName: clubName || undefined,
+        }),
       });
-      await refreshMe();
-      notify(
-        `Conta criada! Você ganhou ${config?.initialCoins ?? 500} ${
-          config?.currencyName || 'Bolas de Ouro'
-        } + 1 pacote grátis!`
-      );
-      navigate('/');
+
+      if (data.requiresEmailConfirmation) {
+        const createdEmail = data.email || email.trim();
+        setPendingConfirmationEmail(createdEmail);
+        setInfoMessage(
+          data.message ||
+            'Conta criada! Enviamos um link de confirmação para o seu e-mail. Confirme antes de entrar.'
+        );
+        setMode('login');
+        setEmail(createdEmail);
+        setPassword('');
+        setConfirmEmail('');
+        setConfirmPassword('');
+        notify('Cadastro realizado! Verifique seu e-mail para confirmar a conta.');
+      }
     } catch (err: any) {
       setError(err.message || 'Erro ao cadastrar conta.');
     } finally {
@@ -142,9 +239,40 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             </button>
           </div>
 
+          {infoMessage && (
+            <div className="mb-4 p-3.5 rounded-xl bg-[#0E7C3A]/10 border-2 border-[#0E7C3A] text-[#0E7C3A] text-sm font-bold space-y-2">
+              <div className="flex items-start gap-2">
+                <MailCheck className="w-5 h-5 shrink-0 mt-0.5" />
+                <span>{infoMessage}</span>
+              </div>
+              {pendingConfirmationEmail && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={handleResendConfirmation}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0E7C3A] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
+                  {resending ? 'Reenviando...' : 'Reenviar e-mail de confirmação'}
+                </button>
+              )}
+            </div>
+          )}
+
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-red-50 border-2 border-red-600 text-red-700 text-sm font-bold">
-              {error}
+            <div className="mb-4 p-3 rounded-xl bg-red-50 border-2 border-red-600 text-red-700 text-sm font-bold space-y-2">
+              <p>{error}</p>
+              {pendingConfirmationEmail && mode === 'login' && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={handleResendConfirmation}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
+                  {resending ? 'Reenviando...' : 'Reenviar e-mail de confirmação'}
+                </button>
+              )}
             </div>
           )}
 
@@ -178,32 +306,68 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
-                {mode === 'login' ? 'E-mail ou Usuário' : 'E-mail'}
-              </label>
-              <input
-                required
-                type={mode === 'register' ? 'email' : 'text'}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="voce@exemplo.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
-              />
+            <div className={mode === 'register' ? 'grid sm:grid-cols-2 gap-3.5' : ''}>
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                  {mode === 'login' ? 'E-mail ou Usuário' : 'E-mail'}
+                </label>
+                <input
+                  required
+                  type={mode === 'register' ? 'email' : 'text'}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="voce@exemplo.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
+                />
+              </div>
+
+              {mode === 'register' && (
+                <div>
+                  <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                    Confirmar E-mail
+                  </label>
+                  <input
+                    required
+                    type="email"
+                    value={confirmEmail}
+                    onChange={(e) => setConfirmEmail(e.target.value)}
+                    placeholder="Repita seu e-mail"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
+                  />
+                </div>
+              )}
             </div>
 
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
-                Senha
-              </label>
-              <input
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
-              />
+            <div className={mode === 'register' ? 'grid sm:grid-cols-2 gap-3.5' : ''}>
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                  Senha
+                </label>
+                <input
+                  required
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
+                />
+              </div>
+
+              {mode === 'register' && (
+                <div>
+                  <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                    Confirmar Senha
+                  </label>
+                  <input
+                    required
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repita sua senha"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
+                  />
+                </div>
+              )}
             </div>
 
             {mode === 'register' && (
@@ -227,58 +391,16 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             >
               <span>
                 {submitting
-                  ? 'ENTRANDO...'
+                  ? mode === 'login'
+                    ? 'ENTRANDO...'
+                    : 'CRIANDO CONTA...'
                   : mode === 'login'
                     ? 'ENTRAR NO PORTAL'
-                    : 'CRIAR CONTA & RESGATAR BÔNUS'}
+                    : 'CRIAR CONTA & ENVIAR CONFIRMAÇÃO'}
               </span>
               <ArrowRight className="w-5 h-5" />
             </button>
           </form>
-
-          {/* Local Demo Quick Access Cards */}
-          <div className="mt-7 pt-5 border-t-2 border-dashed border-[#111315]/20">
-            <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#111315]/55 mb-3">
-              Acesso Rápido para Validação Local (1 Clique)
-            </p>
-            <div className="grid sm:grid-cols-3 gap-2.5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => submitLogin('jogador@almanaquefut.com', '123456')}
-                className="comic-btn bg-[#F9C80E] text-[#111315] p-2.5 rounded-xl text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5 font-extrabold text-xs">
-                  <UserCheck className="w-4 h-4" /> Jogador (USER)
-                </div>
-                <p className="text-[10px] opacity-80 mt-0.5 truncate">Lucas • 850 FUT + Packs</p>
-              </button>
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => submitLogin('admin@almanaquefut.com', 'admin123')}
-                className="comic-btn bg-[#111315] text-[#F9C80E] p-2.5 rounded-xl text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5 font-extrabold text-xs">
-                  <ShieldCheck className="w-4 h-4" /> Dono do Canal (ADMIN)
-                </div>
-                <p className="text-[10px] text-white/75 mt-0.5 truncate">Painel Completo + CMS</p>
-              </button>
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => submitLogin('rival@almanaquefut.com', '123456')}
-                className="comic-btn bg-[#00B4D8] text-[#111315] p-2.5 rounded-xl text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5 font-extrabold text-xs">
-                  <Sparkles className="w-4 h-4" /> Rival (USER 2)
-                </div>
-                <p className="text-[10px] opacity-80 mt-0.5 truncate">Testar Trocas & Mercado</p>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
