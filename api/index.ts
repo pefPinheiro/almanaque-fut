@@ -1,10 +1,13 @@
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
 let cachedApp: any = null;
 let loadError: any = null;
 
 export default async function handler(req: any, res: any) {
   if (!cachedApp && !loadError) {
     try {
-      const mod = await import('../server/index');
+      const mod = require('./_server.cjs');
       cachedApp = mod.default || mod;
     } catch (err: any) {
       console.error('Vercel API boot error:', err);
