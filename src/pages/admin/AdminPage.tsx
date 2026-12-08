@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   PlusCircle,
   Gift,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp } from '../../context/AppContext';
@@ -23,8 +24,9 @@ import { AdminJogosTab } from './AdminJogosTab';
 import { AdminVideosTab } from './AdminVideosTab';
 import { AdminCmsTab } from './AdminCmsTab';
 import { AdminUsuariosTab } from './AdminUsuariosTab';
+import { AdminCleanupTab } from './AdminCleanupTab';
 
-type AdminTab = 'overview' | 'albuns' | 'pacotes' | 'promos' | 'jogos' | 'usuarios' | 'videos' | 'cms';
+type AdminTab = 'overview' | 'albuns' | 'pacotes' | 'promos' | 'jogos' | 'usuarios' | 'videos' | 'cms' | 'cleanup';
 
 export const AdminPage: React.FC = () => {
   const { user, loading, config, notify } = useApp();
@@ -76,6 +78,7 @@ export const AdminPage: React.FC = () => {
     { id: 'usuarios', label: 'Usuários, Acessos & Trocas', icon: Users },
     { id: 'videos', label: 'Vídeos (YouTube)', icon: PlaySquare },
     { id: 'cms', label: 'CMS & Módulos do Usuário', icon: Sliders },
+    { id: 'cleanup', label: 'Limpeza / Lançamento', icon: Trash2 },
   ];
 
   return (
@@ -267,6 +270,7 @@ export const AdminPage: React.FC = () => {
           {activeTab === 'usuarios' && <AdminUsuariosTab />}
           {activeTab === 'videos' && <AdminVideosTab />}
           {activeTab === 'cms' && <AdminCmsTab />}
+          {activeTab === 'cleanup' && <AdminCleanupTab onDone={loadDashboard} />}
         </div>
       </div>
     </div>

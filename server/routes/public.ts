@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 
 const router = Router();
@@ -23,6 +23,7 @@ router.get('/config', async (_req, res) => {
       }),
     ]);
 
+    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
     return res.json({
       config,
       molds: molds.map((m) => ({
@@ -32,7 +33,7 @@ router.get('/config', async (_req, res) => {
     });
   } catch (err) {
     console.error('Config error:', err);
-    return res.status(500).json({ error: 'Erro ao carregar configurações.' });
+    return res.status(500).json({ error: 'Erro ao carregar configuraÃ§Ãµes.' });
   }
 });
 
@@ -110,7 +111,7 @@ router.get('/home', async (req, res) => {
     });
   } catch (err) {
     console.error('Home error:', err);
-    return res.status(500).json({ error: 'Erro ao carregar página inicial.' });
+    return res.status(500).json({ error: 'Erro ao carregar pÃ¡gina inicial.' });
   }
 });
 
@@ -133,7 +134,7 @@ router.get('/videos', async (req, res) => {
     return res.json({ videos: filtered, categories });
   } catch (err) {
     console.error('Videos error:', err);
-    return res.status(500).json({ error: 'Erro ao carregar vídeos.' });
+    return res.status(500).json({ error: 'Erro ao carregar vÃ­deos.' });
   }
 });
 
@@ -151,7 +152,7 @@ router.get('/rankings/meta', async (_req, res) => {
     return res.json({ competitions });
   } catch (err) {
     console.error('Rankings meta error:', err);
-    return res.status(500).json({ error: 'Erro ao carregar competições.' });
+    return res.status(500).json({ error: 'Erro ao carregar competiÃ§Ãµes.' });
   }
 });
 
@@ -312,36 +313,36 @@ router.get('/rankings/trophy-room', async (req, res) => {
         },
         {
           id: 'podium',
-          title: 'Pódio da Temporada',
-          description: 'Alcançou o Top 3 do Ranking da Competição.',
+          title: 'PÃ³dio da Temporada',
+          description: 'AlcanÃ§ou o Top 3 do Ranking da CompetiÃ§Ã£o.',
           unlocked: isPodium,
           tier: 'GOLD',
         },
         {
           id: 'round-king',
           title: 'Mito da Rodada',
-          description: 'Terminou em 1º lugar em uma rodada encerrada.',
+          description: 'Terminou em 1Âº lugar em uma rodada encerrada.',
           unlocked: isRoundKing,
           tier: 'GOLD',
         },
         {
           id: 'collector-10',
-          title: 'Guardião do Almanaque',
-          description: 'Colecionou 10 ou mais figurinhas únicas.',
+          title: 'GuardiÃ£o do Almanaque',
+          description: 'Colecionou 10 ou mais figurinhas Ãºnicas.',
           unlocked: totalStickersOwned >= 10,
           tier: 'SILVER',
         },
         {
           id: 'legend-owner',
-          title: 'Caçador de Lendas',
-          description: 'Conquistou pelo menos 1 figurinha Lendária.',
+          title: 'CaÃ§ador de Lendas',
+          description: 'Conquistou pelo menos 1 figurinha LendÃ¡ria.',
           unlocked: legendaryOwned >= 1,
           tier: 'LEGEND',
         },
         {
           id: 'album-100',
-          title: 'Álbum 100% Completo',
-          description: 'Fechou um álbum inteiro e resgatou a recompensa.',
+          title: 'Ãlbum 100% Completo',
+          description: 'Fechou um Ã¡lbum inteiro e resgatou a recompensa.',
           unlocked: completedAlbums >= 1,
           tier: 'GOLD',
         },
@@ -365,7 +366,7 @@ router.get('/rankings/trophy-room', async (req, res) => {
     });
   } catch (err) {
     console.error('Trophy room error:', err);
-    return res.status(500).json({ error: 'Erro ao carregar Sala de Troféus.' });
+    return res.status(500).json({ error: 'Erro ao carregar Sala de TrofÃ©us.' });
   }
 });
 

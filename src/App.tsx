@@ -1,18 +1,19 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
 import { AuthPage } from './pages/AuthPage';
-import { PalpitesPage } from './pages/PalpitesPage';
-import { AlbunsPage } from './pages/AlbunsPage';
-import { MercadoPage } from './pages/MercadoPage';
-import { RankingsPage } from './pages/RankingsPage';
-import { VideosPage } from './pages/VideosPage';
-import { MeuTimePage } from './pages/MeuTimePage';
-import { PublicTeamPage } from './pages/PublicTeamPage';
-import { AdminPage } from './pages/admin/AdminPage';
 import type { SiteConfig } from './types';
+
+const PalpitesPage = lazy(() => import('./pages/PalpitesPage').then((m) => ({ default: m.PalpitesPage })));
+const AlbunsPage = lazy(() => import('./pages/AlbunsPage').then((m) => ({ default: m.AlbunsPage })));
+const MercadoPage = lazy(() => import('./pages/MercadoPage').then((m) => ({ default: m.MercadoPage })));
+const RankingsPage = lazy(() => import('./pages/RankingsPage').then((m) => ({ default: m.RankingsPage })));
+const VideosPage = lazy(() => import('./pages/VideosPage').then((m) => ({ default: m.VideosPage })));
+const MeuTimePage = lazy(() => import('./pages/MeuTimePage').then((m) => ({ default: m.MeuTimePage })));
+const PublicTeamPage = lazy(() => import('./pages/PublicTeamPage').then((m) => ({ default: m.PublicTeamPage })));
+const AdminPage = lazy(() => import('./pages/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 const ModuleGate: React.FC<{
   moduleKey: keyof SiteConfig['modules'];
@@ -36,7 +37,14 @@ const ModuleGate: React.FC<{
 const AppRoutes: React.FC = () => {
   return (
     <Layout>
-      <Routes>
+      <Suspense
+        fallback={
+          <div className="py-16 text-center text-xs font-extrabold uppercase tracking-widest text-[#111315]/50">
+            Carregando módulo...
+          </div>
+        }
+      >
+        <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<AuthPage initialMode="login" />} />
         <Route path="/cadastro" element={<AuthPage initialMode="register" />} />
@@ -92,6 +100,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </Layout>
   );
 };

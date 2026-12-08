@@ -37886,6 +37886,9 @@ function clearAuthCookie(res) {
 }
 async function attachUser(req, _res, next) {
   try {
+    if (req.path === "/api/health" || req.path === "/api/config") {
+      return next();
+    }
     const token = req.cookies?.[COOKIE_NAME] || (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : null);
     if (!token) return next();
     const decoded = import_jsonwebtoken.default.verify(token, JWT_SECRET);
@@ -42078,6 +42081,48 @@ async function verifySupabaseAccessToken(accessToken) {
   const data = await res.json().catch(() => null);
   return data?.email ? data.email.toLowerCase().trim() : null;
 }
+async function sendSupabasePasswordResetEmail(email, redirectOrigin) {
+  const cfg = getSupabaseConfig();
+  if (!cfg) {
+    return { sent: false, error: "SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY n\xE3o configurados." };
+  }
+  const redirectTo = redirectOrigin ? `${redirectOrigin}/login?reset_password=1` : void 0;
+  const endpoint = redirectTo ? `${cfg.url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}` : `${cfg.url}/auth/v1/recover`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ email })
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    return {
+      sent: false,
+      error: data?.msg || data?.error_description || data?.message || "N\xE3o foi poss\xEDvel enviar o e-mail de recupera\xE7\xE3o."
+    };
+  }
+  return { sent: true };
+}
+async function ensureSupabaseUserForRecovery(email, fallbackPassword) {
+  const cfg = getSupabaseConfig();
+  if (!cfg) return;
+  await fetch(`${cfg.url}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      email,
+      password: fallbackPassword,
+      email_confirm: true
+    })
+  }).catch(() => null);
+}
 
 // server/routes/auth.ts
 var router = (0, import_express.Router)();
@@ -42287,6 +42332,98 @@ router.post("/confirm-token", async (req, res) => {
     return res.status(500).json({ error: "Erro ao validar confirma\xE7\xE3o de e-mail." });
   }
 });
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const email = String(req.body?.email || "").toLowerCase().trim();
+    if (!email || !email.includes("@")) {
+      return res.status(400).json({ error: "Informe um e-mail v\xE1lido." });
+    }
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.json({
+        ok: true,
+        message: "Se o e-mail estiver cadastrado, enviaremos um link de recupera\xE7\xE3o em instantes."
+      });
+    }
+    const reqOrigin = typeof req.headers.origin === "string" && req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : void 0);
+    await ensureSupabaseUserForRecovery(user.email, `Tmp#${Date.now()}!Fut`);
+    const supa = await sendSupabasePasswordResetEmail(user.email, reqOrigin);
+    if (!supa.sent) {
+      return res.status(400).json({
+        error: supa.error || "N\xE3o foi poss\xEDvel enviar o e-mail de recupera\xE7\xE3o."
+      });
+    }
+    return res.json({
+      ok: true,
+      message: "Enviamos um link de recupera\xE7\xE3o para o seu e-mail. Verifique sua caixa de entrada e spam."
+    });
+  } catch (err) {
+    console.error("Forgot password error:", err);
+    return res.status(500).json({ error: "Erro ao solicitar recupera\xE7\xE3o de senha." });
+  }
+});
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { accessToken, newPassword, confirmNewPassword } = req.body;
+    if (!accessToken) {
+      return res.status(400).json({ error: "Token de recupera\xE7\xE3o ausente ou expirado." });
+    }
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: "A nova senha deve ter pelo menos 6 caracteres." });
+    }
+    if (newPassword !== confirmNewPassword) {
+      return res.status(400).json({ error: "As senhas informadas n\xE3o coincidem." });
+    }
+    const email = await verifySupabaseAccessToken(String(accessToken));
+    if (!email) {
+      return res.status(400).json({ error: "Link de recupera\xE7\xE3o inv\xE1lido ou expirado." });
+    }
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.status(404).json({ error: "Usu\xE1rio n\xE3o encontrado." });
+    }
+    const passwordHash = await import_bcryptjs.default.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash, emailVerified: true }
+    });
+    await logActivity(req, user.id, "LOGIN", "Senha redefinida via link de recupera\xE7\xE3o");
+    return res.json({ ok: true, message: "Senha redefinida com sucesso! J\xE1 pode entrar." });
+  } catch (err) {
+    console.error("Reset password error:", err);
+    return res.status(500).json({ error: "Erro ao redefinir senha." });
+  }
+});
+router.post("/change-password", requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword, confirmNewPassword } = req.body;
+    if (!currentPassword) {
+      return res.status(400).json({ error: "Informe sua senha atual." });
+    }
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: "A nova senha deve ter pelo menos 6 caracteres." });
+    }
+    if (newPassword !== confirmNewPassword) {
+      return res.status(400).json({ error: "A confirma\xE7\xE3o da nova senha n\xE3o coincide." });
+    }
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user) return res.status(404).json({ error: "Usu\xE1rio n\xE3o encontrado." });
+    const ok = await import_bcryptjs.default.compare(currentPassword, user.passwordHash);
+    if (!ok) {
+      return res.status(401).json({ error: "Senha atual incorreta." });
+    }
+    const passwordHash = await import_bcryptjs.default.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash }
+    });
+    await logActivity(req, user.id, "LOGIN", "Senha alterada pelo usu\xE1rio logado");
+    return res.json({ ok: true, message: "Senha alterada com sucesso!" });
+  } catch (err) {
+    console.error("Change password error:", err);
+    return res.status(500).json({ error: "Erro ao alterar senha." });
+  }
+});
 router.post("/logout", (_req, res) => {
   clearAuthCookie(res);
   return res.json({ ok: true });
@@ -42349,6 +42486,7 @@ router2.get("/config", async (_req, res) => {
         orderBy: [{ type: "asc" }, { sortOrder: "asc" }]
       })
     ]);
+    res.setHeader("Cache-Control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
     return res.json({
       config,
       molds: molds.map((m) => ({
@@ -42358,7 +42496,7 @@ router2.get("/config", async (_req, res) => {
     });
   } catch (err) {
     console.error("Config error:", err);
-    return res.status(500).json({ error: "Erro ao carregar configura\xE7\xF5es." });
+    return res.status(500).json({ error: "Erro ao carregar configura\xC3\xA7\xC3\xB5es." });
   }
 });
 router2.get("/home", async (req, res) => {
@@ -42429,7 +42567,7 @@ router2.get("/home", async (req, res) => {
     });
   } catch (err) {
     console.error("Home error:", err);
-    return res.status(500).json({ error: "Erro ao carregar p\xE1gina inicial." });
+    return res.status(500).json({ error: "Erro ao carregar p\xC3\xA1gina inicial." });
   }
 });
 router2.get("/videos", async (req, res) => {
@@ -42448,7 +42586,7 @@ router2.get("/videos", async (req, res) => {
     return res.json({ videos: filtered, categories });
   } catch (err) {
     console.error("Videos error:", err);
-    return res.status(500).json({ error: "Erro ao carregar v\xEDdeos." });
+    return res.status(500).json({ error: "Erro ao carregar v\xC3\xADdeos." });
   }
 });
 router2.get("/rankings/meta", async (_req, res) => {
@@ -42464,7 +42602,7 @@ router2.get("/rankings/meta", async (_req, res) => {
     return res.json({ competitions });
   } catch (err) {
     console.error("Rankings meta error:", err);
-    return res.status(500).json({ error: "Erro ao carregar competi\xE7\xF5es." });
+    return res.status(500).json({ error: "Erro ao carregar competi\xC3\xA7\xC3\xB5es." });
   }
 });
 router2.get("/rankings/competition/:competitionId", async (req, res) => {
@@ -42604,36 +42742,36 @@ router2.get("/rankings/trophy-room", async (req, res) => {
         },
         {
           id: "podium",
-          title: "P\xF3dio da Temporada",
-          description: "Alcan\xE7ou o Top 3 do Ranking da Competi\xE7\xE3o.",
+          title: "P\xC3\xB3dio da Temporada",
+          description: "Alcan\xC3\xA7ou o Top 3 do Ranking da Competi\xC3\xA7\xC3\xA3o.",
           unlocked: isPodium,
           tier: "GOLD"
         },
         {
           id: "round-king",
           title: "Mito da Rodada",
-          description: "Terminou em 1\xBA lugar em uma rodada encerrada.",
+          description: "Terminou em 1\xC2\xBA lugar em uma rodada encerrada.",
           unlocked: isRoundKing,
           tier: "GOLD"
         },
         {
           id: "collector-10",
-          title: "Guardi\xE3o do Almanaque",
-          description: "Colecionou 10 ou mais figurinhas \xFAnicas.",
+          title: "Guardi\xC3\xA3o do Almanaque",
+          description: "Colecionou 10 ou mais figurinhas \xC3\xBAnicas.",
           unlocked: totalStickersOwned >= 10,
           tier: "SILVER"
         },
         {
           id: "legend-owner",
-          title: "Ca\xE7ador de Lendas",
-          description: "Conquistou pelo menos 1 figurinha Lend\xE1ria.",
+          title: "Ca\xC3\xA7ador de Lendas",
+          description: "Conquistou pelo menos 1 figurinha Lend\xC3\xA1ria.",
           unlocked: legendaryOwned >= 1,
           tier: "LEGEND"
         },
         {
           id: "album-100",
-          title: "\xC1lbum 100% Completo",
-          description: "Fechou um \xE1lbum inteiro e resgatou a recompensa.",
+          title: "\xC3\x81lbum 100% Completo",
+          description: "Fechou um \xC3\xA1lbum inteiro e resgatou a recompensa.",
           unlocked: completedAlbums >= 1,
           tier: "GOLD"
         },
@@ -42656,7 +42794,7 @@ router2.get("/rankings/trophy-room", async (req, res) => {
     });
   } catch (err) {
     console.error("Trophy room error:", err);
-    return res.status(500).json({ error: "Erro ao carregar Sala de Trof\xE9us." });
+    return res.status(500).json({ error: "Erro ao carregar Sala de Trof\xC3\xA9us." });
   }
 });
 var public_default = router2;
@@ -45546,6 +45684,91 @@ router10.delete("/molds/:id", async (req, res) => {
   } catch (err) {
     console.error("Delete mold error:", err);
     return res.status(500).json({ error: "Erro ao excluir molde." });
+  }
+});
+router10.post("/cleanup-data", async (req, res) => {
+  try {
+    const { targets, confirmationText } = req.body;
+    if (String(confirmationText || "").trim().toUpperCase() !== "LIMPAR") {
+      return res.status(400).json({ error: "Digite LIMPAR para confirmar a remo\xE7\xE3o dos dados." });
+    }
+    const set = new Set(Array.isArray(targets) ? targets : []);
+    if (set.size === 0) {
+      return res.status(400).json({ error: "Selecione pelo menos um tipo de dado para remover." });
+    }
+    const summary = {};
+    await prisma.$transaction(async (tx) => {
+      if (set.has("albums") || set.has("stickers")) {
+        const ml = await tx.marketListing.deleteMany({});
+        const tr = await tx.tradeOffer.deleteMany({});
+        const us = await tx.userSticker.deleteMany({});
+        const st = await tx.sticker.deleteMany({});
+        summary.marketListings = ml.count;
+        summary.tradeOffers = tr.count;
+        summary.userStickers = us.count;
+        summary.stickers = st.count;
+      }
+      if (set.has("albums")) {
+        await tx.packType.updateMany({ where: { albumId: { not: null } }, data: { albumId: null } });
+        const arc = await tx.albumRewardClaim.deleteMany({});
+        const ap = await tx.albumPage.deleteMany({});
+        const alb = await tx.album.deleteMany({});
+        summary.albumRewards = arc.count;
+        summary.albumPages = ap.count;
+        summary.albums = alb.count;
+      }
+      if (set.has("packs")) {
+        await tx.promoCode.updateMany({ where: { packTypeId: { not: null } }, data: { packTypeId: null } });
+        const up = await tx.userPack.deleteMany({});
+        const pt = await tx.packType.deleteMany({});
+        summary.userPacks = up.count;
+        summary.packTypes = pt.count;
+      }
+      if (set.has("competitions")) {
+        const b = await tx.bet.deleteMany({});
+        const m = await tx.match.deleteMany({});
+        const rs = await tx.roundScore.deleteMany({});
+        const r = await tx.round.deleteMany({});
+        const cs = await tx.competitionScore.deleteMany({});
+        const c = await tx.competition.deleteMany({});
+        summary.bets = b.count;
+        summary.matches = m.count;
+        summary.roundScores = rs.count;
+        summary.rounds = r.count;
+        summary.competitionScores = cs.count;
+        summary.competitions = c.count;
+      }
+      if (set.has("teams")) {
+        const ot = await tx.team.deleteMany({});
+        summary.teams = ot.count;
+      }
+      if (set.has("videos")) {
+        const v = await tx.video.deleteMany({});
+        summary.videos = v.count;
+      }
+      if (set.has("promos")) {
+        const pr = await tx.promoRedemption.deleteMany({});
+        const pc = await tx.promoCode.deleteMany({});
+        summary.promoRedemptions = pr.count;
+        summary.promoCodes = pc.count;
+      }
+      if (set.has("test_users")) {
+        const u = await tx.user.deleteMany({
+          where: { role: { not: "ADMIN" } }
+        });
+        summary.testUsers = u.count;
+      }
+    });
+    await logActivity(
+      req,
+      req.user.id,
+      "ADMIN_ACTION",
+      `Limpeza seletiva executada: ${Array.from(set).join(", ")}`
+    );
+    return res.json({ ok: true, summary });
+  } catch (err) {
+    console.error("Cleanup data error:", err);
+    return res.status(500).json({ error: "Erro ao remover os dados selecionados." });
   }
 });
 var admin_default = router10;

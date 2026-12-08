@@ -7,11 +7,12 @@ import { useApp } from '../context/AppContext';
 export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   initialMode = 'login',
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(initialMode);
   const [email, setEmail] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryToken, setRecoveryToken] = useState('');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [clubName, setClubName] = useState('');
@@ -25,14 +26,21 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Detect Supabase email confirmation redirect (#access_token=... or ?email_confirmed=1)
+  // Detect Supabase email confirmation or password recovery redirect (#access_token=...&type=...)
   useEffect(() => {
     const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
     const searchParams = new URLSearchParams(location.search);
     const accessToken = hashParams.get('access_token');
+    const linkType = hashParams.get('type');
     const confirmedFlag = searchParams.get('email_confirmed');
+    const resetFlag = searchParams.get('reset_password');
 
-    if (accessToken) {
+    if (accessToken && (linkType === 'recovery' || resetFlag === '1')) {
+      setRecoveryToken(accessToken);
+      setMode('reset');
+      setInfoMessage('Link validado! Digite e confirme sua nova senha abaixo.');
+      window.history.replaceState({}, '', '/login');
+    } else if (accessToken) {
       api<{ email?: string; message?: string }>('/api/auth/confirm-token', {
         method: 'POST',
         body: JSON.stringify({ accessToken }),
@@ -107,6 +115,59 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
     e.preventDefault();
     if (mode === 'login') {
       await submitLogin(email, password);
+      return;
+    }
+
+    if (mode === 'forgot') {
+      setError('');
+      setInfoMessage('');
+      setSubmitting(true);
+      try {
+        const res = await api<{ message: string }>('/api/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        });
+        setInfoMessage(res.message);
+        notify('Solicitação de recuperação enviada!');
+      } catch (err: any) {
+        setError(err.message || 'Erro ao solicitar recuperação.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (mode === 'reset') {
+      setError('');
+      setInfoMessage('');
+      if (password.length < 6) {
+        setError('A nova senha deve ter pelo menos 6 caracteres.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('As senhas informadas não coincidem.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await api<{ message: string }>('/api/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            accessToken: recoveryToken,
+            newPassword: password,
+            confirmNewPassword: confirmPassword,
+          }),
+        });
+        setInfoMessage(res.message || 'Senha redefinida com sucesso!');
+        setMode('login');
+        setPassword('');
+        setConfirmPassword('');
+        notify('Senha redefinida! Já pode fazer login.');
+      } catch (err: any) {
+        setError(err.message || 'Erro ao redefinir senha.');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -306,69 +367,109 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
               </div>
             )}
 
-            <div className={mode === 'register' ? 'grid sm:grid-cols-2 gap-3.5' : ''}>
-              <div>
-                <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
-                  {mode === 'login' ? 'E-mail ou Usuário' : 'E-mail'}
-                </label>
-                <input
-                  required
-                  type={mode === 'register' ? 'email' : 'text'}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="voce@exemplo.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
-                />
-              </div>
-
-              {mode === 'register' && (
+            {mode !== 'forgot' && mode !== 'reset' && (
+              <div className={mode === 'register' ? 'grid sm:grid-cols-2 gap-3.5' : ''}>
                 <div>
                   <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
-                    Confirmar E-mail
+                    {mode === 'login' ? 'E-mail ou Usuário' : 'E-mail'}
+                  </label>
+                  <input
+                    required
+                    type={mode === 'register' ? 'email' : 'text'}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="voce@exemplo.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
+                  />
+                </div>
+
+                {mode === 'register' && (
+                  <div>
+                    <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                      Confirmar E-mail
+                    </label>
+                    <input
+                      required
+                      type="email"
+                      value={confirmEmail}
+                      onChange={(e) => setConfirmEmail(e.target.value)}
+                      placeholder="Repita seu e-mail"
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {mode === 'forgot' && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-[#111315]/75">
+                  Informe o e-mail da sua conta para receber o link de redefinição de senha:
+                </p>
+                <div>
+                  <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                    E-mail Cadastrado
                   </label>
                   <input
                     required
                     type="email"
-                    value={confirmEmail}
-                    onChange={(e) => setConfirmEmail(e.target.value)}
-                    placeholder="Repita seu e-mail"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="voce@exemplo.com"
                     className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
                   />
                 </div>
-              )}
-            </div>
-
-            <div className={mode === 'register' ? 'grid sm:grid-cols-2 gap-3.5' : ''}>
-              <div>
-                <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
-                  Senha
-                </label>
-                <input
-                  required
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
-                />
               </div>
+            )}
 
-              {mode === 'register' && (
+            {mode !== 'forgot' && (
+              <div className={mode === 'register' || mode === 'reset' ? 'grid sm:grid-cols-2 gap-3.5' : ''}>
                 <div>
-                  <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
-                    Confirmar Senha
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-extrabold uppercase tracking-wider">
+                      {mode === 'reset' ? 'Nova Senha' : 'Senha'}
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('forgot');
+                          setError('');
+                          setInfoMessage('');
+                        }}
+                        className="text-[11px] font-extrabold text-[#0E7C3A] hover:underline cursor-pointer"
+                      >
+                        Esqueci minha senha
+                      </button>
+                    )}
+                  </div>
                   <input
                     required
                     type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repita sua senha"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
                     className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
                   />
                 </div>
-              )}
-            </div>
+
+                {(mode === 'register' || mode === 'reset') && (
+                  <div>
+                    <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                      {mode === 'reset' ? 'Confirmar Nova Senha' : 'Confirmar Senha'}
+                    </label>
+                    <input
+                      required
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repita sua senha"
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#0E7C3A]"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             {mode === 'register' && (
               <div>
@@ -391,15 +492,31 @@ export const AuthPage: React.FC<{ initialMode?: 'login' | 'register' }> = ({
             >
               <span>
                 {submitting
-                  ? mode === 'login'
-                    ? 'ENTRANDO...'
-                    : 'CRIANDO CONTA...'
+                  ? 'PROCESSANDO...'
                   : mode === 'login'
                     ? 'ENTRAR NO PORTAL'
-                    : 'CRIAR CONTA & ENVIAR CONFIRMAÇÃO'}
+                    : mode === 'forgot'
+                      ? 'ENVIAR LINK DE RECUPERAÇÃO'
+                      : mode === 'reset'
+                        ? 'SALVAR NOVA SENHA'
+                        : 'CRIAR CONTA & ENVIAR CONFIRMAÇÃO'}
               </span>
               <ArrowRight className="w-5 h-5" />
             </button>
+
+            {(mode === 'forgot' || mode === 'reset') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setInfoMessage('');
+                }}
+                className="w-full py-2 text-xs font-extrabold text-[#111315]/70 hover:text-[#111315] cursor-pointer"
+              >
+                ← Voltar para Entrar na Conta
+              </button>
+            )}
           </form>
         </div>
       </div>

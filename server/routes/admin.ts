@@ -1622,4 +1622,109 @@ router.delete('/molds/:id', async (req, res) => {
   }
 });
 
+// =====================================
+// LIMPEZA SELETIVA DE DADOS (PRÉ-LANÇAMENTO)
+// =====================================
+router.post('/cleanup-data', async (req, res) => {
+  try {
+    const { targets, confirmationText } = req.body as {
+      targets?: string[];
+      confirmationText?: string;
+    };
+
+    if (String(confirmationText || '').trim().toUpperCase() !== 'LIMPAR') {
+      return res.status(400).json({ error: 'Digite LIMPAR para confirmar a remoção dos dados.' });
+    }
+
+    const set = new Set(Array.isArray(targets) ? targets : []);
+    if (set.size === 0) {
+      return res.status(400).json({ error: 'Selecione pelo menos um tipo de dado para remover.' });
+    }
+
+    const summary: Record<string, number> = {};
+
+    await prisma.$transaction(async (tx) => {
+      if (set.has('albums') || set.has('stickers')) {
+        const ml = await tx.marketListing.deleteMany({});
+        const tr = await tx.tradeOffer.deleteMany({});
+        const us = await tx.userSticker.deleteMany({});
+        const st = await tx.sticker.deleteMany({});
+        summary.marketListings = ml.count;
+        summary.tradeOffers = tr.count;
+        summary.userStickers = us.count;
+        summary.stickers = st.count;
+      }
+
+      if (set.has('albums')) {
+        await tx.packType.updateMany({ where: { albumId: { not: null } }, data: { albumId: null } });
+        const arc = await tx.albumRewardClaim.deleteMany({});
+        const ap = await tx.albumPage.deleteMany({});
+        const alb = await tx.album.deleteMany({});
+        summary.albumRewards = arc.count;
+        summary.albumPages = ap.count;
+        summary.albums = alb.count;
+      }
+
+      if (set.has('packs')) {
+        await tx.promoCode.updateMany({ where: { packTypeId: { not: null } }, data: { packTypeId: null } });
+        const up = await tx.userPack.deleteMany({});
+        const pt = await tx.packType.deleteMany({});
+        summary.userPacks = up.count;
+        summary.packTypes = pt.count;
+      }
+
+      if (set.has('competitions')) {
+        const b = await tx.bet.deleteMany({});
+        const m = await tx.match.deleteMany({});
+        const rs = await tx.roundScore.deleteMany({});
+        const r = await tx.round.deleteMany({});
+        const cs = await tx.competitionScore.deleteMany({});
+        const c = await tx.competition.deleteMany({});
+        summary.bets = b.count;
+        summary.matches = m.count;
+        summary.roundScores = rs.count;
+        summary.rounds = r.count;
+        summary.competitionScores = cs.count;
+        summary.competitions = c.count;
+      }
+
+      if (set.has('teams')) {
+        const ot = await tx.team.deleteMany({});
+        summary.teams = ot.count;
+      }
+
+      if (set.has('videos')) {
+        const v = await tx.video.deleteMany({});
+        summary.videos = v.count;
+      }
+
+      if (set.has('promos')) {
+        const pr = await tx.promoRedemption.deleteMany({});
+        const pc = await tx.promoCode.deleteMany({});
+        summary.promoRedemptions = pr.count;
+        summary.promoCodes = pc.count;
+      }
+
+      if (set.has('test_users')) {
+        const u = await tx.user.deleteMany({
+          where: { role: { not: 'ADMIN' } },
+        });
+        summary.testUsers = u.count;
+      }
+    });
+
+    await logActivity(
+      req,
+      req.user!.id,
+      'ADMIN_ACTION',
+      `Limpeza seletiva executada: ${Array.from(set).join(', ')}`
+    );
+
+    return res.json({ ok: true, summary });
+  } catch (err) {
+    console.error('Cleanup data error:', err);
+    return res.status(500).json({ error: 'Erro ao remover os dados selecionados.' });
+  }
+});
+
 export default router;

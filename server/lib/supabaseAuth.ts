@@ -113,3 +113,61 @@ export async function verifySupabaseAccessToken(accessToken: string): Promise<st
   const data = (await res.json().catch(() => null)) as { email?: string } | null;
   return data?.email ? data.email.toLowerCase().trim() : null;
 }
+
+export async function sendSupabasePasswordResetEmail(
+  email: string,
+  redirectOrigin?: string
+): Promise<{ sent: boolean; error?: string }> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) {
+    return { sent: false, error: 'SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY não configurados.' };
+  }
+
+  const redirectTo = redirectOrigin ? `${redirectOrigin}/login?reset_password=1` : undefined;
+  const endpoint = redirectTo
+    ? `${cfg.url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`
+    : `${cfg.url}/auth/v1/recover`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email }),
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as any;
+    return {
+      sent: false,
+      error: data?.msg || data?.error_description || data?.message || 'Não foi possível enviar o e-mail de recuperação.',
+    };
+  }
+
+  return { sent: true };
+}
+
+export async function ensureSupabaseUserForRecovery(
+  email: string,
+  fallbackPassword: string
+): Promise<void> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) return;
+  // Create user in Supabase Auth (confirmed) if they were seeded/created before Supabase Auth sync
+  await fetch(`${cfg.url}/auth/v1/admin/users`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email,
+      password: fallbackPassword,
+      email_confirm: true,
+    }),
+  }).catch(() => null);
+}
+

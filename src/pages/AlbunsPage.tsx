@@ -617,13 +617,28 @@ export const AlbunsPage: React.FC = () => {
                             <Puzzle className={`w-3.5 h-3.5 shrink-0 ${allOwned ? 'text-[#F9C80E]' : 'text-[#0E7C3A]'}`} />
                             {frameTitle}
                           </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${
-                              allOwned ? 'bg-[#F9C80E] text-[#111315]' : 'bg-[#111315] text-white'
-                            }`}
-                          >
-                            {allOwned ? 'COMPLETO!' : `${ownedCount}/${unit.items.length}`}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {allOwned && firstSticker && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setShowSinglePart(false);
+                                  setInspecting(firstSticker);
+                                }}
+                                className="px-2 py-0.5 rounded-full bg-[#0E7C3A] text-white border border-[#F9C80E] text-[9px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-[#139A43]"
+                              >
+                                <Eye className="w-3 h-3" /> Ver Figurinha
+                              </button>
+                            )}
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${
+                                allOwned ? 'bg-[#F9C80E] text-[#111315]' : 'bg-[#111315] text-white'
+                              }`}
+                            >
+                              {allOwned ? 'COMPLETO!' : `${ownedCount}/${unit.items.length}`}
+                            </span>
+                          </div>
                         </div>
 
                         <div
@@ -642,8 +657,10 @@ export const AlbunsPage: React.FC = () => {
                                 seamless
                                 locked={!st.owned}
                                 onClick={() => {
-                                  if (st.owned) setInspecting(st);
-                                  else
+                                  if (st.owned) {
+                                    setShowSinglePart(false);
+                                    setInspecting(st);
+                                  } else
                                     notify(
                                       `Falta a figurinha #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`,
                                       'info'
@@ -710,7 +727,10 @@ export const AlbunsPage: React.FC = () => {
           pages={pages}
           slots={slots}
           onClose={() => setBookReaderOpen(false)}
-          onInspectSticker={(st) => setInspecting(st)}
+          onInspectSticker={(st) => {
+            setShowSinglePart(false);
+            setInspecting(st);
+          }}
           onMissingSlotClick={(num) =>
             notify(`Figurinha #${String(num).padStart(2, '0')} faltando! Abra pacotes ou procure no Mercado.`, 'info')
           }
@@ -719,25 +739,44 @@ export const AlbunsPage: React.FC = () => {
 
       {/* Enlarged Sticker Inspection Modal */}
       {inspecting && (() => {
-        const compositeParts = inspecting.compositeGroup
-          ? slots
-              .filter((s) => s.compositeGroup === inspecting.compositeGroup)
-              .sort((a, b) => (a.compositeIndex || a.number) - (b.compositeIndex || b.number))
-          : [];
+        // Resolve composite siblings from EITHER page layout slots OR Sticker.compositeGroup
+        let compositeParts: Sticker[] = [];
+        let resolvedLayout = inspecting.compositeType || 'SINGLE';
+
+        for (const pg of pages) {
+          const matchedSlot = (pg.slots || []).find(
+            (sl) => sl.stickerNumber === inspecting.number && sl.compositeGroup && sl.compositeLayout && sl.compositeLayout !== 'SINGLE'
+          );
+          if (matchedSlot?.compositeGroup) {
+            resolvedLayout = matchedSlot.compositeLayout || resolvedLayout;
+            compositeParts = (pg.slots || [])
+              .filter((sl) => sl.compositeGroup === matchedSlot.compositeGroup)
+              .sort((a, b) => (a.compositeIndex || a.stickerNumber) - (b.compositeIndex || b.stickerNumber))
+              .map((sl) => stickerByNumber.get(sl.stickerNumber))
+              .filter((x): x is Sticker => Boolean(x));
+            break;
+          }
+        }
+
+        if (compositeParts.length < 2 && inspecting.compositeGroup) {
+          compositeParts = slots
+            .filter((s) => s.compositeGroup === inspecting.compositeGroup)
+            .sort((a, b) => (a.compositeIndex || a.number) - (b.compositeIndex || b.number));
+        }
+
         const expectedParts =
-          inspecting.compositeType === 'QUAD_2X2'
+          resolvedLayout === 'QUAD_2X2'
             ? 4
-            : inspecting.compositeType === 'DUO_HORIZONTAL' ||
-                inspecting.compositeType === 'DUO_VERTICAL'
+            : resolvedLayout === 'DUO_HORIZONTAL' || resolvedLayout === 'DUO_VERTICAL'
               ? 2
               : compositeParts.length;
         const hasCompleteComposite =
           compositeParts.length >= 2 &&
-          compositeParts.length === expectedParts &&
+          compositeParts.length >= expectedParts &&
           compositeParts.every((s) => s.owned);
         const showFullComposite = hasCompleteComposite && !showSinglePart;
         const cleanBaseTitle = inspecting.name.replace(/\s*\(Parte.*?\)|\s*\(\d+\/\d+\)/gi, '');
-        const isVertComposite = inspecting.compositeType === 'DUO_VERTICAL';
+        const isVertComposite = resolvedLayout === 'DUO_VERTICAL';
         const isSingleSourceCrop = compositeParts.every(
           (p) => p.compositeUseCrop && p.imageUrl === compositeParts[0]?.imageUrl
         );
@@ -807,9 +846,9 @@ export const AlbunsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowSinglePart((v) => !v)}
-                      className="px-3 py-1 rounded-full border-2 border-[#111315] bg-white hover:bg-[#F9C80E] text-[11px] font-extrabold cursor-pointer transition"
+                      className="px-3 py-1.5 rounded-full border-2 border-[#111315] bg-white hover:bg-[#F9C80E] text-[11px] font-extrabold cursor-pointer transition"
                     >
-                      {showFullComposite ? 'Ver apenas esta parte' : 'Ver imagem completa'}
+                      {showFullComposite ? 'Ver figurinha isolada' : 'Ver imagem completa'}
                     </button>
                   )}
                 </div>

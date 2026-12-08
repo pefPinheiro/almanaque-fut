@@ -43,6 +43,9 @@ export function clearAuthCookie(res: Response) {
 
 export async function attachUser(req: Request, _res: Response, next: NextFunction) {
   try {
+    if (req.path === '/api/health' || req.path === '/api/config') {
+      return next();
+    }
     const token =
       req.cookies?.[COOKIE_NAME] ||
       (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null);

@@ -19,16 +19,19 @@ import {
   Info,
   Sparkles,
   Gift,
+  KeyRound,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ClubCrest } from './ClubVisuals';
 import { PromoRedeemModal } from './PromoRedeemModal';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, config, logout, toasts, dismissToast } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [promoOpen, setPromoOpen] = useState(false);
+  const [changePassOpen, setChangePassOpen] = useState(false);
   const navigate = useNavigate();
 
   const modules = config?.modules;
@@ -203,6 +206,16 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                             <Shirt className="w-4 h-4 text-[#00B4D8]" />
                             Personalizar Clube
                           </Link>
+                          <button
+                            onClick={() => {
+                              setProfileOpen(false);
+                              setChangePassOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[#F7F5EE] font-semibold cursor-pointer"
+                          >
+                            <KeyRound className="w-4 h-4 text-[#111315]" />
+                            Alterar Senha
+                          </button>
                           {user.role === 'ADMIN' && (
                             <Link
                               to="/admin"
@@ -285,16 +298,28 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               );
             })}
             {user && (
-              <button
-                onClick={() => {
-                  setMobileOpen(false);
-                  setPromoOpen(true);
-                }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F9C80E] text-[#111315] border-2 border-[#111315] font-extrabold text-sm cursor-pointer"
-              >
-                <Gift className="w-4 h-4" />
-                Resgatar Código Promocional
-              </button>
+              <div className="space-y-1.5">
+                <button
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setPromoOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F9C80E] text-[#111315] border-2 border-[#111315] font-extrabold text-sm cursor-pointer"
+                >
+                  <Gift className="w-4 h-4" />
+                  Resgatar Código Promocional
+                </button>
+                <button
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setChangePassOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white text-[#111315] border border-[#111315]/20 font-bold text-sm cursor-pointer"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  Alterar Senha
+                </button>
+              </div>
             )}
             {user?.role === 'ADMIN' && (
               <Link
@@ -345,6 +370,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Promo Code Redemption Modal */}
       <PromoRedeemModal open={promoOpen} onClose={() => setPromoOpen(false)} />
+
+      {/* Change Password Modal */}
+      <ChangePasswordModal open={changePassOpen} onClose={() => setChangePassOpen(false)} />
 
       {/* Global Toast Notifications */}
       <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none">

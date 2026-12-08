@@ -6,8 +6,10 @@ import { clearAuthCookie, requireAuth, setAuthCookie, signToken } from '../lib/a
 import { logActivity } from '../lib/audit';
 import {
   checkSupabaseEmailConfirmed,
+  ensureSupabaseUserForRecovery,
   resendSupabaseConfirmationEmail,
   sendSupabaseConfirmationEmail,
+  sendSupabasePasswordResetEmail,
   verifySupabaseAccessToken,
 } from '../lib/supabaseAuth';
 
@@ -261,6 +263,130 @@ router.post('/confirm-token', async (req, res) => {
   } catch (err) {
     console.error('Confirm token error:', err);
     return res.status(500).json({ error: 'Erro ao validar confirmação de e-mail.' });
+  }
+});
+
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').toLowerCase().trim();
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Informe um e-mail válido.' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.json({
+        ok: true,
+        message: 'Se o e-mail estiver cadastrado, enviaremos um link de recuperação em instantes.',
+      });
+    }
+
+    const reqOrigin =
+      (typeof req.headers.origin === 'string' && req.headers.origin) ||
+      (req.headers.host ? `${req.protocol}://${req.headers.host}` : undefined);
+
+    // Ensure legacy/seeded users also exist in Supabase Auth before sending recovery link
+    await ensureSupabaseUserForRecovery(user.email, `Tmp#${Date.now()}!Fut`);
+    const supa = await sendSupabasePasswordResetEmail(user.email, reqOrigin);
+
+    if (!supa.sent) {
+      return res.status(400).json({
+        error: supa.error || 'Não foi possível enviar o e-mail de recuperação.',
+      });
+    }
+
+    return res.json({
+      ok: true,
+      message:
+        'Enviamos um link de recuperação para o seu e-mail. Verifique sua caixa de entrada e spam.',
+    });
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    return res.status(500).json({ error: 'Erro ao solicitar recuperação de senha.' });
+  }
+});
+
+router.post('/reset-password', async (req, res) => {
+  try {
+    const { accessToken, newPassword, confirmNewPassword } = req.body as {
+      accessToken?: string;
+      newPassword?: string;
+      confirmNewPassword?: string;
+    };
+
+    if (!accessToken) {
+      return res.status(400).json({ error: 'Token de recuperação ausente ou expirado.' });
+    }
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    }
+    if (newPassword !== confirmNewPassword) {
+      return res.status(400).json({ error: 'As senhas informadas não coincidem.' });
+    }
+
+    const email = await verifySupabaseAccessToken(String(accessToken));
+    if (!email) {
+      return res.status(400).json({ error: 'Link de recuperação inválido ou expirado.' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash, emailVerified: true },
+    });
+
+    await logActivity(req, user.id, 'LOGIN', 'Senha redefinida via link de recuperação');
+
+    return res.json({ ok: true, message: 'Senha redefinida com sucesso! Já pode entrar.' });
+  } catch (err) {
+    console.error('Reset password error:', err);
+    return res.status(500).json({ error: 'Erro ao redefinir senha.' });
+  }
+});
+
+router.post('/change-password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword, confirmNewPassword } = req.body as {
+      currentPassword?: string;
+      newPassword?: string;
+      confirmNewPassword?: string;
+    };
+
+    if (!currentPassword) {
+      return res.status(400).json({ error: 'Informe sua senha atual.' });
+    }
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    }
+    if (newPassword !== confirmNewPassword) {
+      return res.status(400).json({ error: 'A confirmação da nova senha não coincide.' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!user) return res.status(404).json({ error: 'Usuário não encontrado.' });
+
+    const ok = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!ok) {
+      return res.status(401).json({ error: 'Senha atual incorreta.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    });
+
+    await logActivity(req, user.id, 'LOGIN', 'Senha alterada pelo usuário logado');
+
+    return res.json({ ok: true, message: 'Senha alterada com sucesso!' });
+  } catch (err) {
+    console.error('Change password error:', err);
+    return res.status(500).json({ error: 'Erro ao alterar senha.' });
   }
 });
 

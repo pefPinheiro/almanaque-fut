@@ -382,9 +382,20 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                             <Puzzle className="w-3.5 h-3.5 text-[#F9C80E] shrink-0" />
                             {frameTitle}
                           </span>
-                          <span className="px-1.5 py-0.5 rounded-full bg-[#F9C80E] text-[#111315] text-[9px] font-extrabold">
-                            {ownedCount}/{unit.items.length}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {allOwned && unit.items[0]?.sticker && (
+                              <button
+                                type="button"
+                                onClick={() => onInspectSticker(unit.items[0].sticker!)}
+                                className="px-2 py-0.5 rounded-full bg-[#0E7C3A] text-white border border-[#F9C80E] text-[9px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-[#139A43]"
+                              >
+                                <Eye className="w-3 h-3" /> Ver Figurinha
+                              </button>
+                            )}
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#F9C80E] text-[#111315] text-[9px] font-extrabold">
+                              {ownedCount}/{unit.items.length}
+                            </span>
+                          </div>
                         </div>
                         <div className={`grid ${isVert ? 'grid-cols-1' : 'grid-cols-2'} gap-0 rounded-xl overflow-hidden border-2 border-[#111315]`}>
                           {unit.items.map(({ slot, sticker }) => {
