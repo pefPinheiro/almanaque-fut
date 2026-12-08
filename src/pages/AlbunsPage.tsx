@@ -56,6 +56,7 @@ export const AlbunsPage: React.FC = () => {
   const [filterOwn, setFilterOwn] = useState<'ALL' | 'OWNED' | 'MISSING' | 'DUP'>('ALL');
   const [filterRarity, setFilterRarity] = useState<string>('ALL');
   const [inspecting, setInspecting] = useState<Sticker | null>(null);
+  const [showSinglePart, setShowSinglePart] = useState(false);
   const [bookReaderOpen, setBookReaderOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
@@ -560,6 +561,7 @@ export const AlbunsPage: React.FC = () => {
                           <StickerCard
                             sticker={{ ...st, orientation: sl.orientation }}
                             size="md"
+                            showQuantityBadge={false}
                             locked={!st.owned}
                             onClick={() => {
                               if (st.owned) setInspecting(st);
@@ -636,6 +638,7 @@ export const AlbunsPage: React.FC = () => {
                                 key={slot.id}
                                 sticker={{ ...st, orientation: slot.orientation }}
                                 size="md"
+                                showQuantityBadge={false}
                                 seamless
                                 locked={!st.owned}
                                 onClick={() => {
@@ -664,6 +667,7 @@ export const AlbunsPage: React.FC = () => {
                         <StickerCard
                           sticker={{ ...st, orientation: sl.orientation }}
                           size="md"
+                          showQuantityBadge={false}
                           locked={!st.owned}
                           onClick={() => {
                             if (st.owned) setInspecting(st);
@@ -683,6 +687,7 @@ export const AlbunsPage: React.FC = () => {
                     <StickerCard
                       sticker={st}
                       size="md"
+                      showQuantityBadge={false}
                       locked={!st.owned}
                       onClick={() => {
                         if (st.owned) setInspecting(st);
@@ -713,42 +718,119 @@ export const AlbunsPage: React.FC = () => {
       )}
 
       {/* Enlarged Sticker Inspection Modal */}
-      {inspecting && (
-        <div
-          className="fixed inset-0 z-50 bg-[#111315]/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setInspecting(null)}
-        >
+      {inspecting && (() => {
+        const compositeParts = inspecting.compositeGroup
+          ? slots
+              .filter((s) => s.compositeGroup === inspecting.compositeGroup)
+              .sort((a, b) => (a.compositeIndex || a.number) - (b.compositeIndex || b.number))
+          : [];
+        const expectedParts =
+          inspecting.compositeType === 'QUAD_2X2'
+            ? 4
+            : inspecting.compositeType === 'DUO_HORIZONTAL' ||
+                inspecting.compositeType === 'DUO_VERTICAL'
+              ? 2
+              : compositeParts.length;
+        const hasCompleteComposite =
+          compositeParts.length >= 2 &&
+          compositeParts.length === expectedParts &&
+          compositeParts.every((s) => s.owned);
+        const showFullComposite = hasCompleteComposite && !showSinglePart;
+        const cleanBaseTitle = inspecting.name.replace(/\s*\(Parte.*?\)|\s*\(\d+\/\d+\)/gi, '');
+        const isVertComposite = inspecting.compositeType === 'DUO_VERTICAL';
+        const isSingleSourceCrop = compositeParts.every(
+          (p) => p.compositeUseCrop && p.imageUrl === compositeParts[0]?.imageUrl
+        );
+
+        return (
           <div
-            className="w-full max-w-3xl comic-card bg-[#FAF8F2] p-6 sm:p-8 relative my-auto"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-[#111315]/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+            onClick={() => {
+              setInspecting(null);
+              setShowSinglePart(false);
+            }}
           >
-            <button
-              onClick={() => setInspecting(null)}
-              className="absolute top-4 right-4 p-2 rounded-full border-2 border-[#111315] bg-white hover:bg-[#F9C80E] transition cursor-pointer"
+            <div
+              className="w-full max-w-3xl comic-card bg-[#FAF8F2] p-6 sm:p-8 relative my-auto"
+              onClick={(e) => e.stopPropagation()}
             >
-              <X className="w-5 h-5" />
-            </button>
+              <button
+                onClick={() => {
+                  setInspecting(null);
+                  setShowSinglePart(false);
+                }}
+                className="absolute top-4 right-4 p-2 rounded-full border-2 border-[#111315] bg-white hover:bg-[#F9C80E] transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
 
-            <div className="grid md:grid-cols-12 gap-7 items-center">
-              <div className="md:col-span-6 flex justify-center py-4">
-                <StickerCard sticker={inspecting} size="lg" showQuantityBadge={false} />
-              </div>
+              <div className="grid md:grid-cols-12 gap-7 items-center">
+                <div className="md:col-span-6 flex flex-col items-center justify-center py-4 gap-3">
+                  {showFullComposite ? (
+                    <div className="w-full max-w-[340px] rounded-2xl border-3 border-[#F9C80E] bg-[#111315] p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.35)]">
+                      {isSingleSourceCrop ? (
+                        <img
+                          src={compositeParts[0].imageUrl}
+                          alt={cleanBaseTitle}
+                          className="w-full h-auto rounded-xl object-cover block"
+                        />
+                      ) : (
+                        <div
+                          className={`grid ${
+                            isVertComposite ? 'grid-cols-1 max-w-[230px] mx-auto' : 'grid-cols-2'
+                          } gap-0 rounded-xl overflow-hidden`}
+                        >
+                          {compositeParts.map((part) => (
+                            <img
+                              key={part.id}
+                              src={part.imageUrl}
+                              alt={part.name}
+                              className="w-full h-full object-cover block"
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <div className="px-2 pt-2 pb-1 flex items-center justify-between text-white">
+                        <span className="font-display text-sm tracking-wide truncate">
+                          {cleanBaseTitle}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#F9C80E] text-[#111315] text-[10px] font-extrabold">
+                          Quadro Completo ({compositeParts.length}/{compositeParts.length})
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <StickerCard sticker={inspecting} size="lg" showQuantityBadge={false} />
+                  )}
 
-              <div className="md:col-span-6 space-y-4">
-                <div>
-                  <span
-                    className="inline-block px-2.5 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider border border-[#111315]"
-                    style={{
-                      backgroundColor: RARITY_META[inspecting.rarity]?.badgeBg,
-                      color: RARITY_META[inspecting.rarity]?.badgeText,
-                    }}
-                  >
-                    {RARITY_META[inspecting.rarity]?.label} • {RARITY_META[inspecting.rarity]?.effectHint}
-                  </span>
+                  {hasCompleteComposite && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSinglePart((v) => !v)}
+                      className="px-3 py-1 rounded-full border-2 border-[#111315] bg-white hover:bg-[#F9C80E] text-[11px] font-extrabold cursor-pointer transition"
+                    >
+                      {showFullComposite ? 'Ver apenas esta parte' : 'Ver imagem completa'}
+                    </button>
+                  )}
+                </div>
 
-                  <h3 className="font-display text-3xl sm:text-4xl mt-2.5 leading-none">
-                    #{String(inspecting.number).padStart(2, '0')} {inspecting.name}
-                  </h3>
+                <div className="md:col-span-6 space-y-4">
+                  <div>
+                    <span
+                      className="inline-block px-2.5 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider border border-[#111315]"
+                      style={{
+                        backgroundColor: RARITY_META[inspecting.rarity]?.badgeBg,
+                        color: RARITY_META[inspecting.rarity]?.badgeText,
+                      }}
+                    >
+                      {RARITY_META[inspecting.rarity]?.label} • {RARITY_META[inspecting.rarity]?.effectHint}
+                    </span>
+
+                    <h3 className="font-display text-3xl sm:text-4xl mt-2.5 leading-none">
+                      {showFullComposite
+                        ? cleanBaseTitle
+                        : `#${String(inspecting.number).padStart(2, '0')} ${inspecting.name}`}
+                    </h3>
 
                   {inspecting.description && (
                     <p className="text-sm font-bold text-[#0E7C3A] mt-1.5">{inspecting.description}</p>
@@ -817,7 +899,8 @@ export const AlbunsPage: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

@@ -333,6 +333,7 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                           <StickerCard
                             sticker={{ ...st, orientation: sl.orientation }}
                             size="md"
+                            showQuantityBadge={false}
                             locked={!st.owned}
                             onClick={() => {
                               if (st.owned) onInspectSticker(st);
@@ -393,6 +394,7 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                                 key={slot.id}
                                 sticker={{ ...st, orientation: slot.orientation }}
                                 size="md"
+                                showQuantityBadge={false}
                                 seamless
                                 locked={!st.owned}
                                 onClick={() => {
@@ -417,6 +419,7 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                         <StickerCard
                           sticker={{ ...st, orientation: sl.orientation }}
                           size="md"
+                          showQuantityBadge={false}
                           locked={!st.owned}
                           onClick={() => {
                             if (st.owned) onInspectSticker(st);
