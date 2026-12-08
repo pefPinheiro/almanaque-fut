@@ -63,6 +63,7 @@ export const AdminAlbunsTab: React.FC = () => {
   const [draftSlots, setDraftSlots] = useState<AlbumSlotConfig[]>([]);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [savingLayout, setSavingLayout] = useState(false);
+  const [stickerListPage, setStickerListPage] = useState(1);
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ slotId: string; group?: string | null; startX: number; startY: number; origPositions: Record<string, { x: number; y: number }> } | null>(null);
 
@@ -1585,42 +1586,81 @@ export const AdminAlbunsTab: React.FC = () => {
             </form>
           )}
 
-          {/* All Stickers in Album */}
-          <div>
-            <h3 className="font-display text-xl mb-3">
-              TODAS AS FIGURINHAS DE {selectedAlbum.name} ({selectedAlbum.stickers.length})
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4 items-center">
-              {selectedAlbum.stickers.map((st: Sticker) => (
-                <div key={st.id} className="space-y-2">
-                  <StickerCard sticker={st} size="md" showQuantityBadge={false} />
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => {
-                        setCreatorMode('SINGLE');
-                        setEditingStickerId(st.id);
-                        setStAlbumId(st.albumId);
-                        setStNumber(st.number);
-                        setStName(st.name);
-                        setStCategory(st.category || 'Jogador');
-                        setStDescription(st.description || '');
-                        setStImage(st.imageUrl);
-                        setStCuriosity(st.curiosity || '');
-                        setStRarity(st.rarity);
-                        setStOrientation((st.orientation as StickerOrientation) || 'PORTRAIT');
-                      }}
-                      className="flex-1 py-1.5 rounded-lg border border-[#111315] bg-[#FAF8F2] hover:bg-[#F9C80E] text-xs font-extrabold cursor-pointer"
-                    >
-                      Editar
-                    </button>
-                    <button onClick={() => handleDeleteSticker(st.id)} className="px-2.5 py-1.5 rounded-lg border border-red-300 text-red-600 hover:bg-red-50 cursor-pointer">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+          {/* All Stickers in Album (Paginated) */}
+          {(() => {
+            const ALL_STICKERS_PAGE_SIZE = 10;
+            const totalStickers = selectedAlbum.stickers.length;
+            const totalStickerPages = Math.max(1, Math.ceil(totalStickers / ALL_STICKERS_PAGE_SIZE));
+            const safePage = Math.min(stickerListPage, totalStickerPages);
+            const pagedStickers = selectedAlbum.stickers.slice(
+              (safePage - 1) * ALL_STICKERS_PAGE_SIZE,
+              safePage * ALL_STICKERS_PAGE_SIZE
+            );
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-xl">
+                    TODAS AS FIGURINHAS DE {selectedAlbum.name} ({totalStickers})
+                  </h3>
+                  {totalStickerPages > 1 && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setStickerListPage((p) => Math.max(1, p - 1))}
+                        className="px-2.5 py-1 rounded-lg border-2 border-[#111315] bg-white text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                      >
+                        ←
+                      </button>
+                      <span className="text-xs font-extrabold px-2">
+                        {safePage} / {totalStickerPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safePage >= totalStickerPages}
+                        onClick={() => setStickerListPage((p) => Math.min(totalStickerPages, p + 1))}
+                        className="px-2.5 py-1 rounded-lg border-2 border-[#111315] bg-white text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                      >
+                        →
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4 items-center">
+                  {pagedStickers.map((st: Sticker) => (
+                    <div key={st.id} className="space-y-2">
+                      <StickerCard sticker={st} size="md" showQuantityBadge={false} />
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={() => {
+                            setCreatorMode('SINGLE');
+                            setEditingStickerId(st.id);
+                            setStAlbumId(st.albumId);
+                            setStNumber(st.number);
+                            setStName(st.name);
+                            setStCategory(st.category || 'Jogador');
+                            setStDescription(st.description || '');
+                            setStImage(st.imageUrl);
+                            setStCuriosity(st.curiosity || '');
+                            setStRarity(st.rarity);
+                            setStOrientation((st.orientation as StickerOrientation) || 'PORTRAIT');
+                          }}
+                          className="flex-1 py-1.5 rounded-lg border border-[#111315] bg-[#FAF8F2] hover:bg-[#F9C80E] text-xs font-extrabold cursor-pointer"
+                        >
+                          Editar
+                        </button>
+                        <button onClick={() => handleDeleteSticker(st.id)} className="px-2.5 py-1.5 rounded-lg border border-red-300 text-red-600 hover:bg-red-50 cursor-pointer">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

@@ -42926,22 +42926,27 @@ router4.get("/", requireAuth, async (req, res) => {
       }),
       prisma.userSticker.findMany({
         where: { userId, quantity: { gt: 0 } },
-        select: { stickerId: true, quantity: true }
+        select: { stickerId: true, quantity: true, pasted: true }
       }),
       prisma.albumRewardClaim.findMany({
         where: { userId },
         select: { albumId: true, claimedAt: true }
       })
     ]);
-    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u.quantity]));
+    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u]));
     const claimedSet = new Set(claimed.map((c) => c.albumId));
     const formatted = albums.map((album) => {
       const total = album.stickers.length;
       let collected = 0;
+      let unpasted = 0;
       let duplicates = 0;
       for (const s of album.stickers) {
-        const qty = ownedMap.get(s.id) ?? 0;
-        if (qty >= 1) collected += 1;
+        const entry = ownedMap.get(s.id);
+        const qty = entry?.quantity ?? 0;
+        if (qty >= 1) {
+          if (entry?.pasted) collected += 1;
+          else unpasted += 1;
+        }
         if (qty > 1) duplicates += qty - 1;
       }
       return {
@@ -42954,6 +42959,7 @@ router4.get("/", requireAuth, async (req, res) => {
         pagesCount: album.pages.length,
         totalStickers: total,
         collectedCount: collected,
+        unpastedCount: unpasted,
         duplicatesCount: duplicates,
         progressPercent: total > 0 ? Math.round(collected / total * 100) : 0,
         isComplete: total > 0 && collected === total,
@@ -42990,16 +42996,23 @@ router4.get("/:id", requireAuth, async (req, res) => {
         where: { userId_albumId: { userId, albumId: album.id } }
       })
     ]);
-    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u.quantity]));
+    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u]));
     let collectedCount = 0;
+    let unpastedCount = 0;
     let duplicatesCount = 0;
     const slots = album.stickers.map((s) => {
-      const quantity = ownedMap.get(s.id) ?? 0;
-      if (quantity >= 1) collectedCount += 1;
+      const entry = ownedMap.get(s.id);
+      const quantity = entry?.quantity ?? 0;
+      const pasted = Boolean(entry?.pasted && quantity > 0);
+      if (quantity >= 1) {
+        if (pasted) collectedCount += 1;
+        else unpastedCount += 1;
+      }
       if (quantity > 1) duplicatesCount += quantity - 1;
       return {
         ...s,
         owned: quantity > 0,
+        pasted,
         quantity,
         duplicates: Math.max(0, quantity - 1)
       };
@@ -43016,6 +43029,7 @@ router4.get("/:id", requireAuth, async (req, res) => {
         pagesCount: album.pages.length,
         totalStickers,
         collectedCount,
+        unpastedCount,
         duplicatesCount,
         progressPercent: totalStickers > 0 ? Math.round(collectedCount / totalStickers * 100) : 0,
         isComplete: totalStickers > 0 && collectedCount === totalStickers,
@@ -43030,6 +43044,67 @@ router4.get("/:id", requireAuth, async (req, res) => {
   } catch (err) {
     console.error("Album detail error:", err);
     return res.status(500).json({ error: "Erro ao carregar \xE1lbum." });
+  }
+});
+router4.post("/:id/paste", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const albumId = String(req.params.id);
+    const { stickerId, pasteAll } = req.body;
+    const album = await prisma.album.findUnique({
+      where: { id: albumId },
+      include: { stickers: { select: { id: true } } }
+    });
+    if (!album) return res.status(404).json({ error: "\xC1lbum n\xE3o encontrado." });
+    const albumStickerIds = album.stickers.map((s) => s.id);
+    let pastedNow = 0;
+    if (pasteAll) {
+      const upd = await prisma.userSticker.updateMany({
+        where: {
+          userId,
+          stickerId: { in: albumStickerIds },
+          quantity: { gt: 0 },
+          pasted: false
+        },
+        data: { pasted: true }
+      });
+      pastedNow = upd.count;
+    } else if (stickerId) {
+      if (!albumStickerIds.includes(stickerId)) {
+        return res.status(400).json({ error: "Esta figurinha n\xE3o pertence a este \xE1lbum." });
+      }
+      const upd = await prisma.userSticker.updateMany({
+        where: {
+          userId,
+          stickerId,
+          quantity: { gt: 0 }
+        },
+        data: { pasted: true }
+      });
+      if (upd.count === 0) {
+        return res.status(400).json({ error: "Voc\xEA ainda n\xE3o possui esta figurinha para colar." });
+      }
+      pastedNow = upd.count;
+    } else {
+      return res.status(400).json({ error: "Informe a figurinha para colar." });
+    }
+    const totalPasted = await prisma.userSticker.count({
+      where: {
+        userId,
+        stickerId: { in: albumStickerIds },
+        quantity: { gt: 0 },
+        pasted: true
+      }
+    });
+    return res.json({
+      ok: true,
+      pastedNow,
+      totalPasted,
+      albumComplete: albumStickerIds.length > 0 && totalPasted >= albumStickerIds.length
+    });
+  } catch (err) {
+    console.error("Paste sticker error:", err);
+    return res.status(500).json({ error: "Erro ao colar figurinha no \xE1lbum." });
   }
 });
 router4.post("/:id/claim-reward", requireAuth, async (req, res) => {
@@ -43051,7 +43126,8 @@ router4.post("/:id/claim-reward", requireAuth, async (req, res) => {
         where: {
           userId,
           stickerId: { in: album.stickers.map((s) => s.id) },
-          quantity: { gt: 0 }
+          quantity: { gt: 0 },
+          pasted: true
         }
       });
       if (ownedCount < album.stickers.length) {
@@ -43274,6 +43350,48 @@ router5.post("/open", requireAuth, async (req, res) => {
     return res.status(500).json({ error: "Erro ao abrir pacote." });
   }
 });
+router5.post("/quick-sell", requireAuth, async (req, res) => {
+  try {
+    const packTypeId = String(req.body?.packTypeId || "");
+    const quantity = Math.max(1, Math.min(20, Number(req.body?.quantity || 1)));
+    const userId = req.user.id;
+    if (!packTypeId) return res.status(400).json({ error: "Pacote inv\xE1lido." });
+    const result = await prisma.$transaction(async (tx) => {
+      const pack = await tx.packType.findUnique({ where: { id: packTypeId } });
+      if (!pack) throw new Error("NOT_FOUND:Pacote n\xE3o encontrado.");
+      const dec = await tx.userPack.updateMany({
+        where: { userId, packTypeId, quantity: { gte: quantity } },
+        data: { quantity: { decrement: quantity } }
+      });
+      if (dec.count === 0) {
+        throw new Error("NO_PACK:Voc\xEA n\xE3o possui pacotes suficientes para vender.");
+      }
+      const unitPrice = Math.max(5, Math.round(pack.price * 0.7));
+      const earned = unitPrice * quantity;
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: { coins: { increment: earned } },
+        select: { coins: true }
+      });
+      await tx.coinTransaction.create({
+        data: {
+          userId,
+          amount: earned,
+          type: "PACK_SELL",
+          description: `Venda r\xE1pida de ${quantity}x ${pack.name}`
+        }
+      });
+      return { earned, coins: updatedUser.coins, packName: pack.name };
+    });
+    await logActivity(req, userId, "MARKET_BUY", `Venda r\xE1pida de ${quantity}x ${result.packName} (+${result.earned} FUT)`);
+    return res.json(result);
+  } catch (err) {
+    const msg = String(err?.message || "");
+    if (msg.includes(":")) return res.status(400).json({ error: msg.split(":").slice(1).join(":") });
+    console.error("Quick sell pack error:", err);
+    return res.status(500).json({ error: "Erro ao vender pacote." });
+  }
+});
 var packs_default = router5;
 
 // server/routes/market.ts
@@ -43294,10 +43412,43 @@ var quickSellSchema = external_exports.object({
 router6.get("/listings", requireAuth, async (req, res) => {
   try {
     const userId = req.user.id;
-    const [activeListings, myListings, myDuplicates, myPacks, config] = await Promise.all([
+    const now = /* @__PURE__ */ new Date();
+    const expiredListings = await prisma.marketListing.findMany({
+      where: { status: "ACTIVE", expiresAt: { lte: now } }
+    });
+    if (expiredListings.length > 0) {
+      await prisma.$transaction(async (tx) => {
+        for (const item of expiredListings) {
+          const upd = await tx.marketListing.updateMany({
+            where: { id: item.id, status: "ACTIVE" },
+            data: { status: "EXPIRED" }
+          });
+          if (upd.count > 0 && !item.isAdminListing) {
+            if (item.itemType === "STICKER" && item.stickerId) {
+              await tx.userSticker.upsert({
+                where: { userId_stickerId: { userId: item.sellerId, stickerId: item.stickerId } },
+                update: { quantity: { increment: item.quantity } },
+                create: { userId: item.sellerId, stickerId: item.stickerId, quantity: item.quantity }
+              });
+            } else if (item.itemType === "PACK" && item.packTypeId) {
+              await tx.userPack.upsert({
+                where: { userId_packTypeId: { userId: item.sellerId, packTypeId: item.packTypeId } },
+                update: { quantity: { increment: item.quantity } },
+                create: { userId: item.sellerId, packTypeId: item.packTypeId, quantity: item.quantity }
+              });
+            }
+          }
+        }
+      });
+    }
+    const [activeListings, myListings, myDuplicates, myPacks, config, albums] = await Promise.all([
       prisma.marketListing.findMany({
-        where: { status: "ACTIVE" },
-        orderBy: { createdAt: "desc" },
+        where: {
+          status: "ACTIVE",
+          quantity: { gt: 0 },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+        },
+        orderBy: [{ isOfficialPromo: "desc" }, { createdAt: "desc" }],
         include: {
           seller: { select: { id: true, name: true, username: true, team: true } },
           sticker: { include: { album: { select: { id: true, name: true } } } },
@@ -43305,7 +43456,7 @@ router6.get("/listings", requireAuth, async (req, res) => {
         }
       }),
       prisma.marketListing.findMany({
-        where: { sellerId: userId, status: { in: ["ACTIVE", "SOLD"] } },
+        where: { sellerId: userId, isAdminListing: false, status: { in: ["ACTIVE", "SOLD", "EXPIRED"] } },
         orderBy: { createdAt: "desc" },
         take: 25,
         include: {
@@ -43325,7 +43476,12 @@ router6.get("/listings", requireAuth, async (req, res) => {
         where: { userId, quantity: { gte: 1 } },
         include: { packType: true }
       }),
-      prisma.siteConfig.findUnique({ where: { id: 1 } })
+      prisma.siteConfig.findUnique({ where: { id: 1 } }),
+      prisma.album.findMany({
+        where: { active: true },
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, name: true }
+      })
     ]);
     return res.json({
       listings: activeListings,
@@ -43335,6 +43491,7 @@ router6.get("/listings", requireAuth, async (req, res) => {
         availableDuplicates: d.quantity - 1
       })),
       myPacks,
+      albums,
       marketFeePercent: config?.marketFeePercent ?? 5,
       quickSellValues: config ? JSON.parse(config.quickSellValuesJson) : {}
     });
@@ -43422,15 +43579,22 @@ router6.post("/buy/:listingId", requireAuth, async (req, res) => {
         where: { id: listingId },
         include: { sticker: true, packType: true }
       });
-      if (!listing || listing.status !== "ACTIVE") {
+      if (!listing || listing.status !== "ACTIVE" || listing.quantity < 1) {
         throw new Error("UNAVAILABLE:Este an\xFAncio n\xE3o est\xE1 mais dispon\xEDvel.");
       }
-      if (listing.sellerId === buyerId) {
+      if (listing.expiresAt && listing.expiresAt <= /* @__PURE__ */ new Date()) {
+        await tx.marketListing.update({ where: { id: listingId }, data: { status: "EXPIRED" } });
+        throw new Error("UNAVAILABLE:Este an\xFAncio expirou e saiu do mercado.");
+      }
+      if (!listing.isAdminListing && listing.sellerId === buyerId) {
         throw new Error("SELF:Voc\xEA n\xE3o pode comprar o seu pr\xF3prio an\xFAncio.");
       }
-      const locked = await tx.marketListing.updateMany({
-        where: { id: listingId, status: "ACTIVE" },
-        data: { status: "SOLD", buyerId, soldAt: /* @__PURE__ */ new Date() }
+      const locked = listing.quantity > 1 ? await tx.marketListing.updateMany({
+        where: { id: listingId, status: "ACTIVE", quantity: { gte: 2 } },
+        data: { quantity: { decrement: 1 } }
+      }) : await tx.marketListing.updateMany({
+        where: { id: listingId, status: "ACTIVE", quantity: 1 },
+        data: { status: "SOLD", quantity: 0, buyerId, soldAt: /* @__PURE__ */ new Date() }
       });
       if (locked.count === 0) {
         throw new Error("UNAVAILABLE:Este item acabou de ser comprado por outro jogador.");
@@ -43445,10 +43609,12 @@ router6.post("/buy/:listingId", requireAuth, async (req, res) => {
       const config = await tx.siteConfig.findUnique({ where: { id: 1 } });
       const feePct = Math.min(50, Math.max(0, config?.marketFeePercent ?? 5));
       const sellerNet = Math.max(1, Math.round(listing.price * (1 - feePct / 100)));
-      await tx.user.update({
-        where: { id: listing.sellerId },
-        data: { coins: { increment: sellerNet } }
-      });
+      if (!listing.isAdminListing) {
+        await tx.user.update({
+          where: { id: listing.sellerId },
+          data: { coins: { increment: sellerNet } }
+        });
+      }
       if (listing.itemType === "STICKER" && listing.stickerId) {
         await tx.userSticker.upsert({
           where: { userId_stickerId: { userId: buyerId, stickerId: listing.stickerId } },
@@ -43463,22 +43629,23 @@ router6.post("/buy/:listingId", requireAuth, async (req, res) => {
         });
       }
       const itemName = listing.sticker?.name || listing.packType?.name || "Item do Mercado";
-      await tx.coinTransaction.createMany({
-        data: [
-          {
-            userId: buyerId,
-            amount: -listing.price,
-            type: "MARKET_BUY",
-            description: `Compra no Mercado: ${itemName}`
-          },
-          {
-            userId: listing.sellerId,
-            amount: sellerNet,
-            type: "MARKET_SELL",
-            description: `Venda no Mercado (taxa ${feePct}%): ${itemName}`
-          }
-        ]
-      });
+      const txs = [
+        {
+          userId: buyerId,
+          amount: -listing.price,
+          type: "MARKET_BUY",
+          description: `Compra no Mercado: ${itemName}`
+        }
+      ];
+      if (!listing.isAdminListing) {
+        txs.push({
+          userId: listing.sellerId,
+          amount: sellerNet,
+          type: "MARKET_SELL",
+          description: `Venda no Mercado (taxa ${feePct}%): ${itemName}`
+        });
+      }
+      await tx.coinTransaction.createMany({ data: txs });
       const freshBuyer = await tx.user.findUnique({ where: { id: buyerId }, select: { coins: true } });
       return { coins: freshBuyer?.coins ?? 0, itemName, price: listing.price };
     });
@@ -43586,7 +43753,7 @@ var tradeItemSchema = external_exports.object({
   qty: external_exports.number().int().min(1).max(10).default(1)
 });
 var createTradeSchema = external_exports.object({
-  recipientId: external_exports.string().min(1),
+  recipientId: external_exports.string().optional(),
   offeredStickers: external_exports.array(tradeItemSchema).min(1).max(5),
   requestedStickers: external_exports.array(tradeItemSchema).min(1).max(5),
   message: external_exports.string().max(240).optional()
@@ -43643,9 +43810,28 @@ router7.get("/", requireAuth, async (req, res) => {
       offeredStickers: enrich(t.offeredStickersJson),
       requestedStickers: enrich(t.requestedStickersJson)
     }));
+    const availableMap = /* @__PURE__ */ new Map();
+    for (const u of traders) {
+      for (const us of u.userStickers) {
+        const prev = availableMap.get(us.stickerId);
+        if (prev) {
+          prev.availableCount += Math.max(1, us.quantity - 1);
+          prev.ownerIds.push(u.id);
+        } else {
+          availableMap.set(us.stickerId, {
+            sticker: us.sticker,
+            availableCount: Math.max(1, us.quantity - 1),
+            ownerIds: [u.id]
+          });
+        }
+      }
+    }
     return res.json({
       incoming: formattedTrades.filter((t) => t.recipientId === userId),
       outgoing: formattedTrades.filter((t) => t.proposerId === userId),
+      availableTradeStickers: Array.from(availableMap.values()).sort(
+        (a, b) => (a.sticker.number || 0) - (b.sticker.number || 0)
+      ),
       traders: traders.filter((u) => u.userStickers.length > 0).map((u) => ({
         id: u.id,
         name: u.name,
@@ -43674,8 +43860,24 @@ router7.post("/", requireAuth, async (req, res) => {
     if (!parsed.success) {
       return res.status(400).json({ error: "Selecione pelo menos 1 figurinha para oferecer e 1 para pedir." });
     }
-    const { recipientId, offeredStickers, requestedStickers, message } = parsed.data;
+    const { recipientId: rawRecipientId, offeredStickers, requestedStickers, message } = parsed.data;
     const proposerId = req.user.id;
+    let recipientId = rawRecipientId && rawRecipientId !== "AUTO" ? rawRecipientId : "";
+    if (!recipientId) {
+      const firstReq = requestedStickers[0];
+      const candidate = await prisma.userSticker.findFirst({
+        where: {
+          userId: { not: proposerId },
+          stickerId: firstReq.stickerId,
+          quantity: { gte: firstReq.qty + 1 }
+        },
+        select: { userId: true }
+      });
+      if (!candidate) {
+        return res.status(400).json({ error: "Nenhum jogador possui repetidas desta figurinha no momento." });
+      }
+      recipientId = candidate.userId;
+    }
     if (recipientId === proposerId) {
       return res.status(400).json({ error: "Voc\xEA n\xE3o pode propor troca consigo mesmo." });
     }
@@ -45684,6 +45886,132 @@ router10.delete("/molds/:id", async (req, res) => {
   } catch (err) {
     console.error("Delete mold error:", err);
     return res.status(500).json({ error: "Erro ao excluir molde." });
+  }
+});
+router10.get("/market", async (_req, res) => {
+  try {
+    const now = /* @__PURE__ */ new Date();
+    await prisma.marketListing.updateMany({
+      where: { status: "ACTIVE", expiresAt: { lte: now } },
+      data: { status: "EXPIRED" }
+    });
+    const [listings, stickers, albums] = await Promise.all([
+      prisma.marketListing.findMany({
+        orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+        take: 100,
+        include: {
+          seller: { select: { id: true, name: true, username: true } },
+          sticker: { include: { album: { select: { id: true, name: true } } } },
+          packType: { include: { album: { select: { id: true, name: true } } } }
+        }
+      }),
+      prisma.sticker.findMany({
+        orderBy: [{ albumId: "asc" }, { number: "asc" }],
+        include: { album: { select: { id: true, name: true } } }
+      }),
+      prisma.album.findMany({
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, name: true }
+      })
+    ]);
+    const active = listings.filter((l) => l.status === "ACTIVE");
+    return res.json({
+      stats: {
+        activeTotal: active.length,
+        activeUnits: active.reduce((sum, l) => sum + (l.quantity || 1), 0),
+        adminPromoActive: active.filter((l) => l.isAdminListing).length,
+        userActive: active.filter((l) => !l.isAdminListing).length,
+        expiredCount: listings.filter((l) => l.status === "EXPIRED").length,
+        soldCount: listings.filter((l) => l.status === "SOLD").length
+      },
+      listings,
+      stickers,
+      albums
+    });
+  } catch (err) {
+    console.error("Admin market error:", err);
+    return res.status(500).json({ error: "Erro ao carregar m\xF3dulo de mercado." });
+  }
+});
+router10.post("/market", async (req, res) => {
+  try {
+    const {
+      stickerId,
+      price,
+      originalPrice,
+      durationHours,
+      quantity,
+      isOfficialPromo,
+      promoLabel
+    } = req.body;
+    if (!stickerId) {
+      return res.status(400).json({ error: "Selecione uma figurinha." });
+    }
+    const numPrice = Math.max(5, Math.min(5e4, Number(price) || 100));
+    const numHours = Math.max(1, Math.min(24 * 90, Number(durationHours) || 24));
+    const numQty = Math.max(1, Math.min(999, Number(quantity) || 10));
+    const numOrig = originalPrice ? Math.max(numPrice + 1, Number(originalPrice)) : null;
+    const expiresAt = new Date(Date.now() + numHours * 60 * 60 * 1e3);
+    const listing = await prisma.marketListing.create({
+      data: {
+        sellerId: req.user.id,
+        itemType: "STICKER",
+        stickerId: String(stickerId),
+        price: numPrice,
+        originalPrice: numOrig,
+        quantity: numQty,
+        isAdminListing: true,
+        isOfficialPromo: Boolean(isOfficialPromo),
+        promoLabel: String(promoLabel || (isOfficialPromo ? "PROMO\xC7\xC3O OFICIAL" : "")).trim(),
+        expiresAt,
+        status: "ACTIVE"
+      },
+      include: {
+        sticker: { include: { album: { select: { id: true, name: true } } } }
+      }
+    });
+    await logActivity(
+      req,
+      req.user.id,
+      "ADMIN_ACTION",
+      `Publicou figurinha no Mercado: ${listing.sticker?.name} (${numPrice} FUT, ${numHours}h)`
+    );
+    return res.status(201).json({ listing });
+  } catch (err) {
+    console.error("Admin create market listing error:", err);
+    return res.status(500).json({ error: "Erro ao incluir figurinha no mercado." });
+  }
+});
+router10.post("/market/:id/expire", async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const listing = await prisma.marketListing.findUnique({ where: { id } });
+    if (!listing) return res.status(404).json({ error: "An\xFAncio n\xE3o encontrado." });
+    await prisma.$transaction(async (tx) => {
+      await tx.marketListing.update({
+        where: { id },
+        data: { status: "EXPIRED" }
+      });
+      if (!listing.isAdminListing && listing.status === "ACTIVE") {
+        if (listing.itemType === "STICKER" && listing.stickerId) {
+          await tx.userSticker.upsert({
+            where: { userId_stickerId: { userId: listing.sellerId, stickerId: listing.stickerId } },
+            update: { quantity: { increment: listing.quantity } },
+            create: { userId: listing.sellerId, stickerId: listing.stickerId, quantity: listing.quantity }
+          });
+        } else if (listing.itemType === "PACK" && listing.packTypeId) {
+          await tx.userPack.upsert({
+            where: { userId_packTypeId: { userId: listing.sellerId, packTypeId: listing.packTypeId } },
+            update: { quantity: { increment: listing.quantity } },
+            create: { userId: listing.sellerId, packTypeId: listing.packTypeId, quantity: listing.quantity }
+          });
+        }
+      }
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Admin expire market error:", err);
+    return res.status(500).json({ error: "Erro ao encerrar an\xFAncio." });
   }
 });
 router10.post("/cleanup-data", async (req, res) => {

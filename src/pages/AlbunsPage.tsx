@@ -58,6 +58,8 @@ export const AlbunsPage: React.FC = () => {
   const [inspecting, setInspecting] = useState<Sticker | null>(null);
   const [showSinglePart, setShowSinglePart] = useState(false);
   const [bookReaderOpen, setBookReaderOpen] = useState(false);
+  const [gridPage, setGridPage] = useState(1);
+  const [pastingId, setPastingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
   const [quickSelling, setQuickSelling] = useState(false);
@@ -117,6 +119,52 @@ export const AlbunsPage: React.FC = () => {
     }
   };
 
+  const handlePasteSticker = async (sticker: Sticker) => {
+    if (!activeAlbum) return;
+    setPastingId(sticker.id);
+    try {
+      const res = await api<{ ok: boolean; pastedNow: number; albumComplete: boolean }>(
+        `/api/albums/${activeAlbum.id}/paste`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ stickerId: sticker.id }),
+        }
+      );
+      confetti({ particleCount: 45, spread: 55, origin: { y: 0.65 } });
+      notify(
+        res.albumComplete
+          ? `Figurinha #${String(sticker.number).padStart(2, '0')} colada! Álbum 100% completo!`
+          : `Figurinha #${String(sticker.number).padStart(2, '0')} colada no álbum!`
+      );
+      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id)]);
+    } catch (err: any) {
+      notify(err.message || 'Erro ao colar figurinha.', 'error');
+    } finally {
+      setPastingId(null);
+    }
+  };
+
+  const handlePasteAll = async () => {
+    if (!activeAlbum) return;
+    setPastingId('ALL');
+    try {
+      const res = await api<{ ok: boolean; pastedNow: number; albumComplete: boolean }>(
+        `/api/albums/${activeAlbum.id}/paste`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ pasteAll: true }),
+        }
+      );
+      confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
+      notify(`${res.pastedNow} figurinha(s) colada(s) no álbum!`);
+      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id)]);
+    } catch (err: any) {
+      notify(err.message || 'Erro ao colar figurinhas.', 'error');
+    } finally {
+      setPastingId(null);
+    }
+  };
+
   const handleQuickSell = async (sticker: Sticker) => {
     setQuickSelling(true);
     try {
@@ -144,13 +192,24 @@ export const AlbunsPage: React.FC = () => {
 
   const filteredSlots = useMemo(() => {
     return slots.filter((s) => {
-      if (filterOwn === 'OWNED' && !s.owned) return false;
+      if (filterOwn === 'OWNED' && !s.pasted) return false;
       if (filterOwn === 'MISSING' && s.owned) return false;
       if (filterOwn === 'DUP' && (s.quantity ?? 0) < 2) return false;
       if (filterRarity !== 'ALL' && s.rarity !== filterRarity) return false;
       return true;
     });
   }, [slots, filterOwn, filterRarity]);
+
+  const GRID_PAGE_SIZE = 12;
+  const gridTotalPages = Math.max(1, Math.ceil(filteredSlots.length / GRID_PAGE_SIZE));
+  const pagedGridSlots = filteredSlots.slice(
+    (gridPage - 1) * GRID_PAGE_SIZE,
+    gridPage * GRID_PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setGridPage(1);
+  }, [filterOwn, filterRarity, selectedAlbumId, viewAllPages]);
 
   const currentPage: AlbumPage | null = pages[activePageIndex] || null;
   const hasFilters = filterOwn !== 'ALL' || filterRarity !== 'ALL';
@@ -358,20 +417,35 @@ export const AlbunsPage: React.FC = () => {
                 </p>
               </div>
 
-              {activeAlbum.isComplete && !activeAlbum.rewardClaimed ? (
-                <button
-                  onClick={handleClaimReward}
-                  disabled={claiming}
-                  className="comic-btn bg-[#F9C80E] text-[#111315] font-display text-lg px-5 py-2.5 rounded-xl inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Gift className="w-5 h-5" />
-                  {claiming ? 'RESGATANDO...' : `RESGATAR +${activeAlbum.completionReward} ${currency}`}
-                </button>
-              ) : activeAlbum.rewardClaimed ? (
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0E7C3A]/15 text-[#0E7C3A] font-extrabold text-xs border border-[#0E7C3A]/30">
-                  <CheckCircle2 className="w-4 h-4" /> Recompensa de 100% já resgatada!
-                </span>
-              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                {(activeAlbum.unpastedCount || 0) > 0 && (
+                  <button
+                    onClick={handlePasteAll}
+                    disabled={pastingId === 'ALL'}
+                    className="comic-btn bg-[#0E7C3A] text-white font-display text-base px-4 py-2 rounded-xl inline-flex items-center gap-1.5 cursor-pointer animate-pulse"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#F9C80E]" />
+                    {pastingId === 'ALL'
+                      ? 'COLANDO...'
+                      : `COLAR TODAS (${activeAlbum.unpastedCount})`}
+                  </button>
+                )}
+
+                {activeAlbum.isComplete && !activeAlbum.rewardClaimed ? (
+                  <button
+                    onClick={handleClaimReward}
+                    disabled={claiming}
+                    className="comic-btn bg-[#F9C80E] text-[#111315] font-display text-lg px-5 py-2.5 rounded-xl inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Gift className="w-5 h-5" />
+                    {claiming ? 'RESGATANDO...' : `RESGATAR +${activeAlbum.completionReward} ${currency}`}
+                  </button>
+                ) : activeAlbum.rewardClaimed ? (
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0E7C3A]/15 text-[#0E7C3A] font-extrabold text-xs border border-[#0E7C3A]/30">
+                    <CheckCircle2 className="w-4 h-4" /> Recompensa de 100% já resgatada!
+                  </span>
+                ) : null}
+              </div>
             </div>
 
             {pages.length > 0 && (
@@ -562,13 +636,25 @@ export const AlbunsPage: React.FC = () => {
                             sticker={{ ...st, orientation: sl.orientation }}
                             size="md"
                             showQuantityBadge={false}
-                            locked={!st.owned}
+                            locked={!st.pasted}
                             onClick={() => {
-                              if (st.owned) setInspecting(st);
+                              if (st.pasted) setInspecting(st);
+                              else if (st.owned) handlePasteSticker(st);
                               else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando! Abra pacotes ou troque no Mercado.`, 'info');
                             }}
                           />
-                          {st.owned && (
+                          {st.owned && !st.pasted && (
+                            <button
+                              type="button"
+                              disabled={pastingId === st.id}
+                              onClick={() => handlePasteSticker(st)}
+                              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 px-3 py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] border-2 border-[#111315] shadow-[2px_2px_0px_#111315] text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer hover:scale-105 transition animate-pulse"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-[#0E7C3A]" />
+                              {pastingId === st.id ? 'Colando...' : 'Colar Figurinha'}
+                            </button>
+                          )}
+                          {st.pasted && (
                             <button
                               type="button"
                               onClick={() => setInspecting(st)}
@@ -584,7 +670,7 @@ export const AlbunsPage: React.FC = () => {
                     // Composite Frame (2-part or 4-part) using uniform physical tile sizes!
                     const isQuad = unit.layout === 'QUAD_2X2';
                     const isVert = unit.layout === 'DUO_VERTICAL';
-                    const ownedCount = unit.items.filter((x) => x.sticker?.owned).length;
+                    const ownedCount = unit.items.filter((x) => x.sticker?.pasted).length;
                     const allOwned = ownedCount === unit.items.length;
                     const firstSticker = unit.items[0]?.sticker;
                     const frameTitle =
@@ -649,24 +735,36 @@ export const AlbunsPage: React.FC = () => {
                           {unit.items.map(({ slot, sticker }) => {
                             const st = sticker || makeFallbackSticker(slot);
                             return (
-                              <StickerCard
-                                key={slot.id}
-                                sticker={{ ...st, orientation: slot.orientation }}
-                                size="md"
-                                showQuantityBadge={false}
-                                seamless
-                                locked={!st.owned}
-                                onClick={() => {
-                                  if (st.owned) {
-                                    setShowSinglePart(false);
-                                    setInspecting(st);
-                                  } else
-                                    notify(
-                                      `Falta a figurinha #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`,
-                                      'info'
-                                    );
-                                }}
-                              />
+                              <div key={slot.id} className="relative">
+                                <StickerCard
+                                  sticker={{ ...st, orientation: slot.orientation }}
+                                  size="md"
+                                  showQuantityBadge={false}
+                                  seamless
+                                  locked={!st.pasted}
+                                  onClick={() => {
+                                    if (st.pasted) {
+                                      setShowSinglePart(false);
+                                      setInspecting(st);
+                                    } else if (st.owned) {
+                                      handlePasteSticker(st);
+                                    } else
+                                      notify(
+                                        `Falta a figurinha #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`,
+                                        'info'
+                                      );
+                                  }}
+                                />
+                                {st.owned && !st.pasted && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePasteSticker(st)}
+                                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 px-2 py-1 rounded-lg bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-[9px] font-extrabold whitespace-nowrap cursor-pointer shadow animate-pulse"
+                                  >
+                                    Colar #{String(slot.stickerNumber).padStart(2, '0')}
+                                  </button>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -687,20 +785,31 @@ export const AlbunsPage: React.FC = () => {
                             sticker={{ ...st, orientation: sl.orientation }}
                             size="md"
                             showQuantityBadge={false}
-                            locked={!st.owned}
+                            locked={!st.pasted}
                             onClick={() => {
-                              if (st.owned) {
+                              if (st.pasted) {
                                 setShowSinglePart(false);
                                 setInspecting(st);
+                              } else if (st.owned) {
+                                handlePasteSticker(st);
                               } else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando!`, 'info');
                             }}
                           />
+                          {st.owned && !st.pasted && (
+                            <button
+                              type="button"
+                              onClick={() => handlePasteSticker(st)}
+                              className="mt-1.5 w-full py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer animate-pulse"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-[#0E7C3A]" /> Colar Figurinha
+                            </button>
+                          )}
                         </div>
                       );
                     }
 
                     const isVert = unit.layout === 'DUO_VERTICAL';
-                    const ownedCount = unit.items.filter((x) => x.sticker?.owned).length;
+                    const ownedCount = unit.items.filter((x) => x.sticker?.pasted).length;
                     const allOwned = ownedCount === unit.items.length;
                     const firstSticker = unit.items[0]?.sticker;
                     const frameTitle =
@@ -746,20 +855,32 @@ export const AlbunsPage: React.FC = () => {
                           {unit.items.map(({ slot, sticker }) => {
                             const st = sticker || makeFallbackSticker(slot);
                             return (
-                              <StickerCard
-                                key={`mob-${slot.id}`}
-                                sticker={{ ...st, orientation: slot.orientation }}
-                                size="md"
-                                showQuantityBadge={false}
-                                seamless
-                                locked={!st.owned}
-                                onClick={() => {
-                                  if (st.owned) {
-                                    setShowSinglePart(false);
-                                    setInspecting(st);
-                                  } else notify(`Falta #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`, 'info');
-                                }}
-                              />
+                              <div key={`mob-${slot.id}`} className="relative">
+                                <StickerCard
+                                  sticker={{ ...st, orientation: slot.orientation }}
+                                  size="md"
+                                  showQuantityBadge={false}
+                                  seamless
+                                  locked={!st.pasted}
+                                  onClick={() => {
+                                    if (st.pasted) {
+                                      setShowSinglePart(false);
+                                      setInspecting(st);
+                                    } else if (st.owned) {
+                                      handlePasteSticker(st);
+                                    } else notify(`Falta #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`, 'info');
+                                  }}
+                                />
+                                {st.owned && !st.pasted && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePasteSticker(st)}
+                                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 px-2 py-1 rounded-lg bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-[9px] font-extrabold whitespace-nowrap cursor-pointer shadow animate-pulse"
+                                  >
+                                    Colar #{String(slot.stickerNumber).padStart(2, '0')}
+                                  </button>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -770,21 +891,57 @@ export const AlbunsPage: React.FC = () => {
               </>
             ) : (
               /* Uniform Grid View (when "Grade Geral" or filters are active) */
-              <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5 items-center">
-                {filteredSlots.map((st) => (
-                  <div key={st.id} className="flex justify-center">
-                    <StickerCard
-                      sticker={st}
-                      size="md"
-                      showQuantityBadge={false}
-                      locked={!st.owned}
-                      onClick={() => {
-                        if (st.owned) setInspecting(st);
-                        else notify('Figurinha faltando! Abra pacotes ou troque no Mercado.', 'info');
-                      }}
-                    />
+              <div className="relative z-10 space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5 items-center">
+                  {pagedGridSlots.map((st) => (
+                    <div key={st.id} className="flex flex-col items-center gap-1.5">
+                      <StickerCard
+                        sticker={st}
+                        size="md"
+                        showQuantityBadge={false}
+                        locked={!st.pasted}
+                        onClick={() => {
+                          if (st.pasted) setInspecting(st);
+                          else if (st.owned) handlePasteSticker(st);
+                          else notify('Figurinha faltando! Abra pacotes ou troque no Mercado.', 'info');
+                        }}
+                      />
+                      {st.owned && !st.pasted && (
+                        <button
+                          type="button"
+                          onClick={() => handlePasteSticker(st)}
+                          className="w-full max-w-[160px] py-1 rounded-lg bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer animate-pulse"
+                        >
+                          <Sparkles className="w-3 h-3 text-[#0E7C3A]" /> Colar
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {gridTotalPages > 1 && (
+                  <div className="flex items-center justify-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      disabled={gridPage <= 1}
+                      onClick={() => setGridPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1.5 rounded-lg border-2 border-[#111315] bg-white text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                    >
+                      ← Anterior
+                    </button>
+                    <span className="text-xs font-extrabold px-2 py-1 rounded-lg bg-white/90 border border-[#111315]/20">
+                      Página {gridPage} de {gridTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={gridPage >= gridTotalPages}
+                      onClick={() => setGridPage((p) => Math.min(gridTotalPages, p + 1))}
+                      className="px-3 py-1.5 rounded-lg border-2 border-[#111315] bg-white text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                    >
+                      Próxima →
+                    </button>
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>
@@ -803,6 +960,7 @@ export const AlbunsPage: React.FC = () => {
             setShowSinglePart(false);
             setInspecting(st);
           }}
+          onPasteSticker={handlePasteSticker}
           onMissingSlotClick={(num) =>
             notify(`Figurinha #${String(num).padStart(2, '0')} faltando! Abra pacotes ou procure no Mercado.`, 'info')
           }

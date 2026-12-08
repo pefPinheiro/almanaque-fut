@@ -1623,6 +1623,148 @@ router.delete('/molds/:id', async (req, res) => {
 });
 
 // =====================================
+// MÓDULO DE MERCADO & PROMOÇÕES (ADMIN)
+// =====================================
+router.get('/market', async (_req, res) => {
+  try {
+    const now = new Date();
+    // Auto-expire past listings
+    await prisma.marketListing.updateMany({
+      where: { status: 'ACTIVE', expiresAt: { lte: now } },
+      data: { status: 'EXPIRED' },
+    });
+
+    const [listings, stickers, albums] = await Promise.all([
+      prisma.marketListing.findMany({
+        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+        take: 100,
+        include: {
+          seller: { select: { id: true, name: true, username: true } },
+          sticker: { include: { album: { select: { id: true, name: true } } } },
+          packType: { include: { album: { select: { id: true, name: true } } } },
+        },
+      }),
+      prisma.sticker.findMany({
+        orderBy: [{ albumId: 'asc' }, { number: 'asc' }],
+        include: { album: { select: { id: true, name: true } } },
+      }),
+      prisma.album.findMany({
+        orderBy: { sortOrder: 'asc' },
+        select: { id: true, name: true },
+      }),
+    ]);
+
+    const active = listings.filter((l) => l.status === 'ACTIVE');
+    return res.json({
+      stats: {
+        activeTotal: active.length,
+        activeUnits: active.reduce((sum, l) => sum + (l.quantity || 1), 0),
+        adminPromoActive: active.filter((l) => l.isAdminListing).length,
+        userActive: active.filter((l) => !l.isAdminListing).length,
+        expiredCount: listings.filter((l) => l.status === 'EXPIRED').length,
+        soldCount: listings.filter((l) => l.status === 'SOLD').length,
+      },
+      listings,
+      stickers,
+      albums,
+    });
+  } catch (err) {
+    console.error('Admin market error:', err);
+    return res.status(500).json({ error: 'Erro ao carregar módulo de mercado.' });
+  }
+});
+
+router.post('/market', async (req, res) => {
+  try {
+    const {
+      stickerId,
+      price,
+      originalPrice,
+      durationHours,
+      quantity,
+      isOfficialPromo,
+      promoLabel,
+    } = req.body;
+
+    if (!stickerId) {
+      return res.status(400).json({ error: 'Selecione uma figurinha.' });
+    }
+    const numPrice = Math.max(5, Math.min(50000, Number(price) || 100));
+    const numHours = Math.max(1, Math.min(24 * 90, Number(durationHours) || 24));
+    const numQty = Math.max(1, Math.min(999, Number(quantity) || 10));
+    const numOrig = originalPrice ? Math.max(numPrice + 1, Number(originalPrice)) : null;
+
+    const expiresAt = new Date(Date.now() + numHours * 60 * 60 * 1000);
+
+    const listing = await prisma.marketListing.create({
+      data: {
+        sellerId: req.user!.id,
+        itemType: 'STICKER',
+        stickerId: String(stickerId),
+        price: numPrice,
+        originalPrice: numOrig,
+        quantity: numQty,
+        isAdminListing: true,
+        isOfficialPromo: Boolean(isOfficialPromo),
+        promoLabel: String(promoLabel || (isOfficialPromo ? 'PROMOÇÃO OFICIAL' : '')).trim(),
+        expiresAt,
+        status: 'ACTIVE',
+      },
+      include: {
+        sticker: { include: { album: { select: { id: true, name: true } } } },
+      },
+    });
+
+    await logActivity(
+      req,
+      req.user!.id,
+      'ADMIN_ACTION',
+      `Publicou figurinha no Mercado: ${listing.sticker?.name} (${numPrice} FUT, ${numHours}h)`
+    );
+
+    return res.status(201).json({ listing });
+  } catch (err) {
+    console.error('Admin create market listing error:', err);
+    return res.status(500).json({ error: 'Erro ao incluir figurinha no mercado.' });
+  }
+});
+
+router.post('/market/:id/expire', async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const listing = await prisma.marketListing.findUnique({ where: { id } });
+    if (!listing) return res.status(404).json({ error: 'Anúncio não encontrado.' });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.marketListing.update({
+        where: { id },
+        data: { status: 'EXPIRED' },
+      });
+      if (!listing.isAdminListing && listing.status === 'ACTIVE') {
+        if (listing.itemType === 'STICKER' && listing.stickerId) {
+          await tx.userSticker.upsert({
+            where: { userId_stickerId: { userId: listing.sellerId, stickerId: listing.stickerId } },
+            update: { quantity: { increment: listing.quantity } },
+            create: { userId: listing.sellerId, stickerId: listing.stickerId, quantity: listing.quantity },
+          });
+        } else if (listing.itemType === 'PACK' && listing.packTypeId) {
+          await tx.userPack.upsert({
+            where: { userId_packTypeId: { userId: listing.sellerId, packTypeId: listing.packTypeId } },
+            update: { quantity: { increment: listing.quantity } },
+            create: { userId: listing.sellerId, packTypeId: listing.packTypeId, quantity: listing.quantity },
+          });
+        }
+      }
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Admin expire market error:', err);
+    return res.status(500).json({ error: 'Erro ao encerrar anúncio.' });
+  }
+});
+
+// =====================================
 // LIMPEZA SELETIVA DE DADOS (PRÉ-LANÇAMENTO)
 // =====================================
 router.post('/cleanup-data', async (req, res) => {

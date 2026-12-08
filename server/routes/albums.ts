@@ -18,7 +18,7 @@ router.get('/', requireAuth, async (req, res) => {
       }),
       prisma.userSticker.findMany({
         where: { userId, quantity: { gt: 0 } },
-        select: { stickerId: true, quantity: true },
+        select: { stickerId: true, quantity: true, pasted: true },
       }),
       prisma.albumRewardClaim.findMany({
         where: { userId },
@@ -26,16 +26,21 @@ router.get('/', requireAuth, async (req, res) => {
       }),
     ]);
 
-    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u.quantity]));
+    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u]));
     const claimedSet = new Set(claimed.map((c) => c.albumId));
 
     const formatted = albums.map((album) => {
       const total = album.stickers.length;
       let collected = 0;
+      let unpasted = 0;
       let duplicates = 0;
       for (const s of album.stickers) {
-        const qty = ownedMap.get(s.id) ?? 0;
-        if (qty >= 1) collected += 1;
+        const entry = ownedMap.get(s.id);
+        const qty = entry?.quantity ?? 0;
+        if (qty >= 1) {
+          if (entry?.pasted) collected += 1;
+          else unpasted += 1;
+        }
         if (qty > 1) duplicates += qty - 1;
       }
       return {
@@ -48,6 +53,7 @@ router.get('/', requireAuth, async (req, res) => {
         pagesCount: album.pages.length,
         totalStickers: total,
         collectedCount: collected,
+        unpastedCount: unpasted,
         duplicatesCount: duplicates,
         progressPercent: total > 0 ? Math.round((collected / total) * 100) : 0,
         isComplete: total > 0 && collected === total,
@@ -89,17 +95,24 @@ router.get('/:id', requireAuth, async (req, res) => {
       }),
     ]);
 
-    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u.quantity]));
+    const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u]));
     let collectedCount = 0;
+    let unpastedCount = 0;
     let duplicatesCount = 0;
 
     const slots = album.stickers.map((s) => {
-      const quantity = ownedMap.get(s.id) ?? 0;
-      if (quantity >= 1) collectedCount += 1;
+      const entry = ownedMap.get(s.id);
+      const quantity = entry?.quantity ?? 0;
+      const pasted = Boolean(entry?.pasted && quantity > 0);
+      if (quantity >= 1) {
+        if (pasted) collectedCount += 1;
+        else unpastedCount += 1;
+      }
       if (quantity > 1) duplicatesCount += quantity - 1;
       return {
         ...s,
         owned: quantity > 0,
+        pasted,
         quantity,
         duplicates: Math.max(0, quantity - 1),
       };
@@ -118,6 +131,7 @@ router.get('/:id', requireAuth, async (req, res) => {
         pagesCount: album.pages.length,
         totalStickers,
         collectedCount,
+        unpastedCount,
         duplicatesCount,
         progressPercent: totalStickers > 0 ? Math.round((collectedCount / totalStickers) * 100) : 0,
         isComplete: totalStickers > 0 && collectedCount === totalStickers,
@@ -132,6 +146,73 @@ router.get('/:id', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Album detail error:', err);
     return res.status(500).json({ error: 'Erro ao carregar álbum.' });
+  }
+});
+
+router.post('/:id/paste', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user!.id;
+    const albumId = String(req.params.id);
+    const { stickerId, pasteAll } = req.body as { stickerId?: string; pasteAll?: boolean };
+
+    const album = await prisma.album.findUnique({
+      where: { id: albumId },
+      include: { stickers: { select: { id: true } } },
+    });
+    if (!album) return res.status(404).json({ error: 'Álbum não encontrado.' });
+
+    const albumStickerIds = album.stickers.map((s) => s.id);
+
+    let pastedNow = 0;
+    if (pasteAll) {
+      const upd = await prisma.userSticker.updateMany({
+        where: {
+          userId,
+          stickerId: { in: albumStickerIds },
+          quantity: { gt: 0 },
+          pasted: false,
+        },
+        data: { pasted: true },
+      });
+      pastedNow = upd.count;
+    } else if (stickerId) {
+      if (!albumStickerIds.includes(stickerId)) {
+        return res.status(400).json({ error: 'Esta figurinha não pertence a este álbum.' });
+      }
+      const upd = await prisma.userSticker.updateMany({
+        where: {
+          userId,
+          stickerId,
+          quantity: { gt: 0 },
+        },
+        data: { pasted: true },
+      });
+      if (upd.count === 0) {
+        return res.status(400).json({ error: 'Você ainda não possui esta figurinha para colar.' });
+      }
+      pastedNow = upd.count;
+    } else {
+      return res.status(400).json({ error: 'Informe a figurinha para colar.' });
+    }
+
+    const totalPasted = await prisma.userSticker.count({
+      where: {
+        userId,
+        stickerId: { in: albumStickerIds },
+        quantity: { gt: 0 },
+        pasted: true,
+      },
+    });
+
+    return res.json({
+      ok: true,
+      pastedNow,
+      totalPasted,
+      albumComplete: albumStickerIds.length > 0 && totalPasted >= albumStickerIds.length,
+    });
+  } catch (err) {
+    console.error('Paste sticker error:', err);
+    return res.status(500).json({ error: 'Erro ao colar figurinha no álbum.' });
   }
 });
 
@@ -158,6 +239,7 @@ router.post('/:id/claim-reward', requireAuth, async (req, res) => {
           userId,
           stickerId: { in: album.stickers.map((s) => s.id) },
           quantity: { gt: 0 },
+          pasted: true,
         },
       });
       if (ownedCount < album.stickers.length) {

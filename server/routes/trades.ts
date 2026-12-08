@@ -12,7 +12,7 @@ const tradeItemSchema = z.object({
 });
 
 const createTradeSchema = z.object({
-  recipientId: z.string().min(1),
+  recipientId: z.string().optional(),
   offeredStickers: z.array(tradeItemSchema).min(1).max(5),
   requestedStickers: z.array(tradeItemSchema).min(1).max(5),
   message: z.string().max(240).optional(),
@@ -77,9 +77,33 @@ router.get('/', requireAuth, async (req, res) => {
       requestedStickers: enrich(t.requestedStickersJson),
     }));
 
+    // Flatten available duplicate stickers across all other users (no user filter needed)
+    const availableMap = new Map<
+      string,
+      { sticker: any; availableCount: number; ownerIds: string[] }
+    >();
+    for (const u of traders) {
+      for (const us of u.userStickers) {
+        const prev = availableMap.get(us.stickerId);
+        if (prev) {
+          prev.availableCount += Math.max(1, us.quantity - 1);
+          prev.ownerIds.push(u.id);
+        } else {
+          availableMap.set(us.stickerId, {
+            sticker: us.sticker,
+            availableCount: Math.max(1, us.quantity - 1),
+            ownerIds: [u.id],
+          });
+        }
+      }
+    }
+
     return res.json({
       incoming: formattedTrades.filter((t) => t.recipientId === userId),
       outgoing: formattedTrades.filter((t) => t.proposerId === userId),
+      availableTradeStickers: Array.from(availableMap.values()).sort(
+        (a, b) => (a.sticker.number || 0) - (b.sticker.number || 0)
+      ),
       traders: traders
         .filter((u) => u.userStickers.length > 0)
         .map((u) => ({
@@ -112,8 +136,26 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Selecione pelo menos 1 figurinha para oferecer e 1 para pedir.' });
     }
 
-    const { recipientId, offeredStickers, requestedStickers, message } = parsed.data;
+    const { recipientId: rawRecipientId, offeredStickers, requestedStickers, message } = parsed.data;
     const proposerId = req.user!.id;
+
+    let recipientId = rawRecipientId && rawRecipientId !== 'AUTO' ? rawRecipientId : '';
+    if (!recipientId) {
+      // Auto-match an owner who currently holds duplicates for the first requested sticker
+      const firstReq = requestedStickers[0];
+      const candidate = await prisma.userSticker.findFirst({
+        where: {
+          userId: { not: proposerId },
+          stickerId: firstReq.stickerId,
+          quantity: { gte: firstReq.qty + 1 },
+        },
+        select: { userId: true },
+      });
+      if (!candidate) {
+        return res.status(400).json({ error: 'Nenhum jogador possui repetidas desta figurinha no momento.' });
+      }
+      recipientId = candidate.userId;
+    }
 
     if (recipientId === proposerId) {
       return res.status(400).json({ error: 'Você não pode propor troca consigo mesmo.' });

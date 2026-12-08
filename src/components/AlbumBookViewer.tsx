@@ -19,6 +19,7 @@ interface AlbumBookViewerProps {
   slots: Sticker[];
   onClose: () => void;
   onInspectSticker: (sticker: Sticker) => void;
+  onPasteSticker?: (sticker: Sticker) => void;
   onMissingSlotClick: (slotNumber: number) => void;
 }
 
@@ -41,6 +42,7 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
   slots,
   onClose,
   onInspectSticker,
+  onPasteSticker,
   onMissingSlotClick,
 }) => {
   // spreadStep: 0 = Capa do Álbum, 1..pages.length = Páginas do Álbum
@@ -334,13 +336,23 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                             sticker={{ ...st, orientation: sl.orientation }}
                             size="md"
                             showQuantityBadge={false}
-                            locked={!st.owned}
+                            locked={!st.pasted}
                             onClick={() => {
-                              if (st.owned) onInspectSticker(st);
+                              if (st.pasted) onInspectSticker(st);
+                              else if (st.owned && onPasteSticker) onPasteSticker(st);
                               else onMissingSlotClick(sl.stickerNumber);
                             }}
                           />
-                          {st.owned && (
+                          {st.owned && !st.pasted && onPasteSticker && (
+                            <button
+                              type="button"
+                              onClick={() => onPasteSticker(st)}
+                              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 px-2.5 py-1 rounded-xl bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-[10px] font-extrabold whitespace-nowrap shadow cursor-pointer animate-pulse"
+                            >
+                              Colar Figurinha
+                            </button>
+                          )}
+                          {st.pasted && (
                             <button
                               type="button"
                               onClick={() => onInspectSticker(st)}
@@ -355,7 +367,7 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
 
                     const isQuad = unit.layout === 'QUAD_2X2';
                     const isVert = unit.layout === 'DUO_VERTICAL';
-                    const ownedCount = unit.items.filter((x) => x.sticker?.owned).length;
+                    const ownedCount = unit.items.filter((x) => x.sticker?.pasted).length;
                     const allOwned = ownedCount === unit.items.length;
                     const frameWidthPct = isQuad ? LANDSCAPE_W * 2 : isVert ? PORTRAIT_W : PORTRAIT_W * 2;
                     const frameTitle =
@@ -407,9 +419,10 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                                 size="md"
                                 showQuantityBadge={false}
                                 seamless
-                                locked={!st.owned}
+                                locked={!st.pasted}
                                 onClick={() => {
-                                  if (st.owned) onInspectSticker(st);
+                                  if (st.pasted) onInspectSticker(st);
+                                  else if (st.owned && onPasteSticker) onPasteSticker(st);
                                   else onMissingSlotClick(slot.stickerNumber);
                                 }}
                               />
@@ -433,18 +446,28 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                             sticker={{ ...st, orientation: sl.orientation }}
                             size="md"
                             showQuantityBadge={false}
-                            locked={!st.owned}
+                            locked={!st.pasted}
                             onClick={() => {
-                              if (st.owned) onInspectSticker(st);
+                              if (st.pasted) onInspectSticker(st);
+                              else if (st.owned && onPasteSticker) onPasteSticker(st);
                               else onMissingSlotClick(sl.stickerNumber);
                             }}
                           />
+                          {st.owned && !st.pasted && onPasteSticker && (
+                            <button
+                              type="button"
+                              onClick={() => onPasteSticker(st)}
+                              className="mt-1 w-full py-1 rounded-lg bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-[10px] font-extrabold cursor-pointer animate-pulse"
+                            >
+                              Colar Figurinha
+                            </button>
+                          )}
                         </div>
                       );
                     }
 
                     const isVert = unit.layout === 'DUO_VERTICAL';
-                    const ownedCount = unit.items.filter((x) => x.sticker?.owned).length;
+                    const ownedCount = unit.items.filter((x) => x.sticker?.pasted).length;
                     const allOwned = ownedCount === unit.items.length;
                     const frameTitle =
                       unit.items[0]?.sticker?.name.replace(/\s*\(Parte.*?\)|\s*\(\d+\/\d+\)/gi, '') || 'Quadro Composto';
@@ -486,9 +509,10 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                                 size="md"
                                 showQuantityBadge={false}
                                 seamless
-                                locked={!st.owned}
+                                locked={!st.pasted}
                                 onClick={() => {
-                                  if (st.owned) onInspectSticker(st);
+                                  if (st.pasted) onInspectSticker(st);
+                                  else if (st.owned && onPasteSticker) onPasteSticker(st);
                                   else onMissingSlotClick(slot.stickerNumber);
                                 }}
                               />

@@ -13,6 +13,8 @@ import {
   Send,
   Zap,
   Gift,
+  Clock,
+  Search,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
@@ -20,7 +22,7 @@ import { StickerCard } from '../components/StickerCard';
 import { ClubCrest } from '../components/ClubVisuals';
 import { PackOpeningModal, type DrawnStickerResult } from '../components/PackOpeningModal';
 import { PromoRedeemModal } from '../components/PromoRedeemModal';
-import { RARITY_META, type PackType, type Rarity } from '../types';
+import { RARITY_META, STICKER_CATEGORIES, type PackType, type Rarity } from '../types';
 
 type TabKey = 'loja' | 'inventario' | 'mercado' | 'trocas';
 
@@ -47,20 +49,41 @@ export const MercadoPage: React.FC = () => {
   const [listings, setListings] = useState<any[]>([]);
   const [myListings, setMyListings] = useState<any[]>([]);
   const [myDuplicates, setMyDuplicates] = useState<any[]>([]);
+  const [albumsList, setAlbumsList] = useState<Array<{ id: string; name: string }>>([]);
   const [marketFeePercent, setMarketFeePercent] = useState(5);
   const [quickSellValues, setQuickSellValues] = useState<Record<string, number>>({});
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'STICKER' | 'PACK'>('ALL');
+  const [marketSearch, setMarketSearch] = useState('');
+  const [marketAlbumId, setMarketAlbumId] = useState('ALL');
+  const [marketRarity, setMarketRarity] = useState('ALL');
+  const [marketCategory, setMarketCategory] = useState('ALL');
+  const [marketPage, setMarketPage] = useState(1);
+  const [dupPage, setDupPage] = useState(1);
   const [sellPriceMap, setSellPriceMap] = useState<Record<string, number>>({});
   const [packSellPriceMap, setPackSellPriceMap] = useState<Record<string, number>>({});
 
-  // Trades
+  // Trades (no user filter — filter by rarity, album, category)
   const [incomingTrades, setIncomingTrades] = useState<any[]>([]);
   const [outgoingTrades, setOutgoingTrades] = useState<any[]>([]);
-  const [traders, setTraders] = useState<any[]>([]);
-  const [selectedTraderId, setSelectedTraderId] = useState<string>('');
+  const [availableTradeStickers, setAvailableTradeStickers] = useState<any[]>([]);
   const [offerIds, setOfferIds] = useState<string[]>([]);
   const [requestIds, setRequestIds] = useState<string[]>([]);
   const [tradeMessage, setTradeMessage] = useState('');
+  const [tradeSearch, setTradeSearch] = useState('');
+  const [tradeAlbumId, setTradeAlbumId] = useState('ALL');
+  const [tradeRarity, setTradeRarity] = useState('ALL');
+  const [tradeCategory, setTradeCategory] = useState('ALL');
+  const [offerPage, setOfferPage] = useState(1);
+  const [requestPage, setRequestPage] = useState(1);
+
+  // Confirmation Modal before buying / selling / trading
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const loadAll = async () => {
     try {
@@ -76,15 +99,13 @@ export const MercadoPage: React.FC = () => {
       setListings(marketRes.listings || []);
       setMyListings(marketRes.myListings || []);
       setMyDuplicates(marketRes.myDuplicates || []);
+      setAlbumsList(marketRes.albums || []);
       setMarketFeePercent(marketRes.marketFeePercent ?? 5);
       setQuickSellValues(marketRes.quickSellValues || {});
 
       setIncomingTrades(tradesRes.incoming || []);
       setOutgoingTrades(tradesRes.outgoing || []);
-      setTraders(tradesRes.traders || []);
-      if (!selectedTraderId && tradesRes.traders?.length > 0) {
-        setSelectedTraderId(tradesRes.traders[0].id);
-      }
+      setAvailableTradeStickers(tradesRes.availableTradeStickers || []);
     } catch (err: any) {
       notify(err.message || 'Erro ao carregar dados do mercado.', 'error');
     } finally {
@@ -130,6 +151,20 @@ export const MercadoPage: React.FC = () => {
       await Promise.all([loadAll(), refreshMe()]);
     } catch (err: any) {
       notify(err.message || 'Erro ao abrir pacote.', 'error');
+    }
+  };
+
+  const handleQuickSellPack = async (invItem: any) => {
+    try {
+      const res = await api<{ earned: number; coins: number; packName: string }>('/api/packs/quick-sell', {
+        method: 'POST',
+        body: JSON.stringify({ packTypeId: invItem.packTypeId, quantity: 1 }),
+      });
+      updateCoins(res.coins);
+      notify(`Pacote "${res.packName}" vendido por +${res.earned} ${config?.currencySymbol || 'FUT'}!`);
+      await Promise.all([loadAll(), refreshMe()]);
+    } catch (err: any) {
+      notify(err.message || 'Erro ao vender pacote.', 'error');
     }
   };
 
@@ -197,15 +232,15 @@ export const MercadoPage: React.FC = () => {
   };
 
   const handleCreateTrade = async () => {
-    if (!selectedTraderId || offerIds.length === 0 || requestIds.length === 0) {
-      notify('Escolha pelo menos 1 figurinha sua e 1 do outro jogador!', 'error');
+    if (offerIds.length === 0 || requestIds.length === 0) {
+      notify('Escolha pelo menos 1 figurinha sua e 1 figurinha desejada!', 'error');
       return;
     }
     try {
       await api('/api/trades', {
         method: 'POST',
         body: JSON.stringify({
-          recipientId: selectedTraderId,
+          recipientId: 'AUTO',
           offeredStickers: offerIds.map((id) => ({ stickerId: id, qty: 1 })),
           requestedStickers: requestIds.map((id) => ({ stickerId: id, qty: 1 })),
           message: tradeMessage,
@@ -258,13 +293,80 @@ export const MercadoPage: React.FC = () => {
 
   const totalPacksOwned = inventory.reduce((acc, i) => acc + i.quantity, 0);
   const pendingIncomingCount = incomingTrades.filter((t) => t.status === 'PENDING').length;
-  const selectedTrader = traders.find((t) => t.id === selectedTraderId);
   const currency = config?.currencySymbol || 'FUT';
+
+  const allCategories = Array.from(
+    new Set([
+      ...STICKER_CATEGORIES,
+      ...listings.map((l) => l.sticker?.category).filter(Boolean),
+      ...availableTradeStickers.map((t) => t.sticker?.category).filter(Boolean),
+    ])
+  );
 
   const filteredListings = listings.filter((l) => {
     if (marketFilter !== 'ALL' && l.itemType !== marketFilter) return false;
+    const q = marketSearch.trim().toLowerCase();
+    const itemName = (l.sticker?.name || l.packType?.name || '').toLowerCase();
+    if (q && !itemName.includes(q)) return false;
+
+    const albId = l.sticker?.albumId || l.packType?.albumId || '';
+    if (marketAlbumId !== 'ALL' && albId !== marketAlbumId) return false;
+
+    if (marketRarity !== 'ALL' && l.sticker?.rarity !== marketRarity) return false;
+    if (marketCategory !== 'ALL' && l.sticker?.category !== marketCategory) return false;
     return true;
   });
+
+  const MARKET_PAGE_SIZE = 8;
+  const marketTotalPages = Math.max(1, Math.ceil(filteredListings.length / MARKET_PAGE_SIZE));
+  const safeMarketPage = Math.min(marketPage, marketTotalPages);
+  const pagedListings = filteredListings.slice(
+    (safeMarketPage - 1) * MARKET_PAGE_SIZE,
+    safeMarketPage * MARKET_PAGE_SIZE
+  );
+
+  const DUP_PAGE_SIZE = 6;
+  const dupTotalPages = Math.max(1, Math.ceil(myDuplicates.length / DUP_PAGE_SIZE));
+  const safeDupPage = Math.min(dupPage, dupTotalPages);
+  const pagedDuplicates = myDuplicates.slice(
+    (safeDupPage - 1) * DUP_PAGE_SIZE,
+    safeDupPage * DUP_PAGE_SIZE
+  );
+
+  const filteredOfferDuplicates = myDuplicates.filter((d) => {
+    const st = d.sticker;
+    const q = tradeSearch.trim().toLowerCase();
+    if (q && !st.name.toLowerCase().includes(q)) return false;
+    if (tradeAlbumId !== 'ALL' && st.albumId !== tradeAlbumId) return false;
+    if (tradeRarity !== 'ALL' && st.rarity !== tradeRarity) return false;
+    if (tradeCategory !== 'ALL' && st.category !== tradeCategory) return false;
+    return true;
+  });
+
+  const filteredRequestStickers = availableTradeStickers.filter((entry) => {
+    const st = entry.sticker;
+    const q = tradeSearch.trim().toLowerCase();
+    if (q && !st.name.toLowerCase().includes(q)) return false;
+    if (tradeAlbumId !== 'ALL' && st.albumId !== tradeAlbumId) return false;
+    if (tradeRarity !== 'ALL' && st.rarity !== tradeRarity) return false;
+    if (tradeCategory !== 'ALL' && st.category !== tradeCategory) return false;
+    return true;
+  });
+
+  const TRADE_PAGE_SIZE = 9;
+  const offerTotalPages = Math.max(1, Math.ceil(filteredOfferDuplicates.length / TRADE_PAGE_SIZE));
+  const safeOfferPage = Math.min(offerPage, offerTotalPages);
+  const pagedOffers = filteredOfferDuplicates.slice(
+    (safeOfferPage - 1) * TRADE_PAGE_SIZE,
+    safeOfferPage * TRADE_PAGE_SIZE
+  );
+
+  const requestTotalPages = Math.max(1, Math.ceil(filteredRequestStickers.length / TRADE_PAGE_SIZE));
+  const safeRequestPage = Math.min(requestPage, requestTotalPages);
+  const pagedRequests = filteredRequestStickers.slice(
+    (safeRequestPage - 1) * TRADE_PAGE_SIZE,
+    safeRequestPage * TRADE_PAGE_SIZE
+  );
 
   return (
     <div className="space-y-6">
@@ -402,7 +504,14 @@ export const MercadoPage: React.FC = () => {
               </div>
 
               <button
-                onClick={() => handleBuyPack(pack)}
+                onClick={() =>
+                  setConfirmAction({
+                    title: 'Confirmar Compra de Pacote',
+                    description: `Deseja comprar 1x "${pack.name}" por ${pack.price} ${currency}?`,
+                    confirmLabel: `Confirmar Compra (${pack.price} ${currency})`,
+                    onConfirm: () => handleBuyPack(pack),
+                  })
+                }
                 disabled={buyingPackId === pack.id}
                 className="mt-5 w-full comic-btn py-3 rounded-xl bg-[#0E7C3A] hover:bg-[#139A43] text-white font-display text-lg tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
@@ -466,26 +575,53 @@ export const MercadoPage: React.FC = () => {
                       ABRIR PACOTE AGORA!
                     </button>
 
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#111315]/10">
-                      <input
-                        type="number"
-                        min={10}
-                        placeholder={String(Math.round(item.packType.price * 0.9))}
-                        value={packSellPriceMap[item.packTypeId] ?? Math.round(item.packType.price * 0.9)}
-                        onChange={(e) =>
-                          setPackSellPriceMap((prev) => ({
-                            ...prev,
-                            [item.packTypeId]: Number(e.target.value),
-                          }))
-                        }
-                        className="w-24 px-2.5 py-2 rounded-xl border-2 border-[#111315] text-xs font-extrabold text-center"
-                      />
+                    <div className="space-y-2 pt-2 border-t border-[#111315]/10">
                       <button
-                        onClick={() => handleListPack(item)}
-                        className="flex-1 comic-btn py-2 rounded-xl bg-white hover:bg-[#FAF8F2] text-xs font-extrabold cursor-pointer"
+                        type="button"
+                        onClick={() => {
+                          const quickVal = Math.max(5, Math.round(item.packType.price * 0.7));
+                          setConfirmAction({
+                            title: 'Vender Pacote Fechado',
+                            description: `Vender 1x "${item.packType.name}" imediatamente para o sistema por +${quickVal} ${currency}?`,
+                            confirmLabel: `Confirmar Venda (+${quickVal} ${currency})`,
+                            onConfirm: () => handleQuickSellPack(item),
+                          });
+                        }}
+                        className="w-full py-2 rounded-xl bg-[#0E7C3A]/10 border-2 border-[#0E7C3A] text-[#0E7C3A] hover:bg-[#0E7C3A] hover:text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                       >
-                        Vender Fechado no Mercado
+                        <Zap className="w-3.5 h-3.5" />
+                        Vender Rápido (+{Math.max(5, Math.round(item.packType.price * 0.7))} {currency})
                       </button>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={10}
+                          placeholder={String(Math.round(item.packType.price * 0.9))}
+                          value={packSellPriceMap[item.packTypeId] ?? Math.round(item.packType.price * 0.9)}
+                          onChange={(e) =>
+                            setPackSellPriceMap((prev) => ({
+                              ...prev,
+                              [item.packTypeId]: Number(e.target.value),
+                            }))
+                          }
+                          className="w-24 px-2.5 py-2 rounded-xl border-2 border-[#111315] text-xs font-extrabold text-center"
+                        />
+                        <button
+                          onClick={() => {
+                            const price = Number(packSellPriceMap[item.packTypeId] || Math.round(item.packType.price * 0.9));
+                            setConfirmAction({
+                              title: 'Anunciar Pacote no Mercado',
+                              description: `Colocar 1x "${item.packType.name}" à venda no Mercado por ${price} ${currency}?`,
+                              confirmLabel: 'Confirmar Anúncio',
+                              onConfirm: () => handleListPack(item),
+                            });
+                          }}
+                          className="flex-1 comic-btn py-2 rounded-xl bg-white hover:bg-[#FAF8F2] text-xs font-extrabold cursor-pointer"
+                        >
+                          Anunciar no Mercado
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -501,12 +637,15 @@ export const MercadoPage: React.FC = () => {
           {/* Active Market Listings */}
           <div className="lg:col-span-8 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-2xl sm:text-3xl">ANÚNCIOS DA COMUNIDADE</h2>
+              <h2 className="font-display text-2xl sm:text-3xl">MERCADO & OFERTAS</h2>
               <div className="flex gap-1.5">
                 {(['ALL', 'STICKER', 'PACK'] as const).map((f) => (
                   <button
                     key={f}
-                    onClick={() => setMarketFilter(f)}
+                    onClick={() => {
+                      setMarketFilter(f);
+                      setMarketPage(1);
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border-2 cursor-pointer ${
                       marketFilter === f
                         ? 'bg-[#111315] text-[#F9C80E] border-[#111315]'
@@ -519,76 +658,209 @@ export const MercadoPage: React.FC = () => {
               </div>
             </div>
 
-            {filteredListings.length === 0 ? (
+            {/* Market Filters (NO user filter — filter by search, album, rarity, category) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-white border-2 border-[#111315]">
+              <div className="relative col-span-2 sm:col-span-1">
+                <Search className="w-3.5 h-3.5 text-[#111315]/45 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={marketSearch}
+                  onChange={(e) => {
+                    setMarketSearch(e.target.value);
+                    setMarketPage(1);
+                  }}
+                  placeholder="Buscar figurinha..."
+                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-[#FAF8F2] text-xs font-bold"
+                />
+              </div>
+              <select
+                value={marketAlbumId}
+                onChange={(e) => {
+                  setMarketAlbumId(e.target.value);
+                  setMarketPage(1);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-[#FAF8F2] text-xs font-extrabold"
+              >
+                <option value="ALL">Todos os Álbuns</option>
+                {albumsList.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={marketRarity}
+                onChange={(e) => {
+                  setMarketRarity(e.target.value);
+                  setMarketPage(1);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-[#FAF8F2] text-xs font-extrabold"
+              >
+                <option value="ALL">Todas Raridades</option>
+                {(Object.keys(RARITY_META) as Rarity[]).map((r) => (
+                  <option key={r} value={r}>
+                    {RARITY_META[r].label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={marketCategory}
+                onChange={(e) => {
+                  setMarketCategory(e.target.value);
+                  setMarketPage(1);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-[#FAF8F2] text-xs font-extrabold"
+              >
+                <option value="ALL">Todas Categorias</option>
+                {allCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {pagedListings.length === 0 ? (
               <div className="comic-card p-8 text-center text-sm text-[#111315]/60">
                 Nenhum anúncio ativo neste filtro no momento.
               </div>
             ) : (
-              <div className="grid sm:grid-cols-2 gap-4">
-                {filteredListings.map((l) => {
-                  const isMine = l.sellerId === user.id;
-                  return (
-                    <div key={l.id} className="comic-card-sm p-4 bg-white flex gap-3.5 items-center">
-                      {l.itemType === 'STICKER' && l.sticker ? (
-                        <StickerCard
-                          sticker={l.sticker}
-                          size="sm"
-                          showQuantityBadge={false}
-                          className="shrink-0"
-                        />
-                      ) : (
-                        <div className="w-32 aspect-[3/4] rounded-xl bg-[#FAF8F2] border-2 border-[#111315] p-2 flex items-center justify-center shrink-0">
-                          <img
-                            src={l.packType?.imageUrl}
-                            alt={l.packType?.name}
-                            className="h-full object-contain"
-                          />
-                        </div>
-                      )}
+              <div className="space-y-4">
+                <div className="grid sm:grid-cols-2 gap-4">
+                  {pagedListings.map((l) => {
+                    const isMine = !l.isAdminListing && l.sellerId === user.id;
+                    const itemTitle = l.itemType === 'STICKER' ? l.sticker?.name : l.packType?.name;
+                    const expLabel = l.expiresAt
+                      ? (() => {
+                          const ms = new Date(l.expiresAt).getTime() - Date.now();
+                          if (ms <= 0) return 'Expirado';
+                          const h = Math.floor(ms / 3600000);
+                          return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}h`;
+                        })()
+                      : null;
 
-                      <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch py-1">
-                        <div>
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#0E7C3A]">
-                            {l.itemType === 'STICKER'
-                              ? l.sticker?.album?.name || 'Figurinha'
-                              : 'Pacote Fechado'}
-                          </span>
-                          <h3 className="font-display text-xl leading-tight mt-0.5 line-clamp-2">
-                            {l.itemType === 'STICKER' ? l.sticker?.name : l.packType?.name}
-                          </h3>
-                          <div className="flex items-center gap-1.5 mt-2">
-                            <ClubCrest team={l.seller?.team} size={22} />
-                            <span className="text-xs font-bold text-[#111315]/70 truncate">
-                              @{l.seller?.username}
+                    return (
+                      <div
+                        key={l.id}
+                        className={`comic-card-sm p-4 flex gap-3.5 items-center relative ${
+                          l.isOfficialPromo ? 'bg-[#FFFBEF] border-[#F9C80E]' : 'bg-white'
+                        }`}
+                      >
+                        {l.itemType === 'STICKER' && l.sticker ? (
+                          <StickerCard
+                            sticker={l.sticker}
+                            size="sm"
+                            showQuantityBadge={false}
+                            className="shrink-0"
+                          />
+                        ) : (
+                          <div className="w-32 aspect-[3/4] rounded-xl bg-[#FAF8F2] border-2 border-[#111315] p-2 flex items-center justify-center shrink-0">
+                            <img
+                              src={l.packType?.imageUrl}
+                              alt={l.packType?.name}
+                              className="h-full object-contain"
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch py-1">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1 mb-1">
+                              {(l.isOfficialPromo || l.promoLabel) && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#F9C80E] text-[#111315] border border-[#111315] text-[9px] font-extrabold uppercase">
+                                  {l.promoLabel || 'PROMOÇÃO'}
+                                </span>
+                              )}
+                              {expLabel && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#111315] text-white text-[9px] font-bold inline-flex items-center gap-1">
+                                  <Clock className="w-2.5 h-2.5 text-[#F9C80E]" /> {expLabel}
+                                </span>
+                              )}
+                            </div>
+
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#0E7C3A]">
+                              {l.itemType === 'STICKER'
+                                ? `${l.sticker?.album?.name || 'Figurinha'} • ${l.sticker?.category || ''}`
+                                : 'Pacote Fechado'}
                             </span>
+                            <h3 className="font-display text-xl leading-tight mt-0.5 line-clamp-2">
+                              {itemTitle}
+                            </h3>
+                            {!l.isAdminListing ? (
+                              <div className="flex items-center gap-1.5 mt-1.5">
+                                <ClubCrest team={l.seller?.team} size={20} />
+                                <span className="text-xs font-bold text-[#111315]/70 truncate">
+                                  @{l.seller?.username}
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] font-extrabold text-[#0E7C3A] mt-1">
+                                Oferta Oficial • Estoque: {l.quantity}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="mt-3 pt-2.5 border-t border-[#111315]/10">
+                            <p className="font-display text-2xl text-[#111315] flex items-center gap-1.5">
+                              <Coins className="w-5 h-5 text-[#F9C80E]" />
+                              {l.originalPrice && (
+                                <span className="text-sm line-through text-[#111315]/45 font-sans">
+                                  {l.originalPrice}
+                                </span>
+                              )}
+                              {l.price} <span className="text-xs font-sans font-bold">{currency}</span>
+                            </p>
+                            {isMine ? (
+                              <button
+                                onClick={() => handleCancelListing(l.id)}
+                                className="mt-2 w-full py-1.5 rounded-lg border-2 border-red-600 text-red-600 text-xs font-extrabold hover:bg-red-50 cursor-pointer"
+                              >
+                                Cancelar Meu Anúncio
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() =>
+                                  setConfirmAction({
+                                    title: 'Confirmar Compra no Mercado',
+                                    description: `Deseja comprar "${itemTitle}" por ${l.price} ${currency}?`,
+                                    confirmLabel: `Confirmar Compra (${l.price} ${currency})`,
+                                    onConfirm: () => handleBuyListing(l.id),
+                                  })
+                                }
+                                className="mt-2 w-full comic-btn py-2 rounded-xl bg-[#0E7C3A] hover:bg-[#139A43] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                              >
+                                Comprar Agora
+                              </button>
+                            )}
                           </div>
                         </div>
-
-                        <div className="mt-3 pt-2.5 border-t border-[#111315]/10">
-                          <p className="font-display text-2xl text-[#111315] flex items-center gap-1">
-                            <Coins className="w-5 h-5 text-[#F9C80E]" />
-                            {l.price} <span className="text-xs font-sans font-bold">{currency}</span>
-                          </p>
-                          {isMine ? (
-                            <button
-                              onClick={() => handleCancelListing(l.id)}
-                              className="mt-2 w-full py-1.5 rounded-lg border-2 border-red-600 text-red-600 text-xs font-extrabold hover:bg-red-50 cursor-pointer"
-                            >
-                              Cancelar Meu Anúncio
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleBuyListing(l.id)}
-                              className="mt-2 w-full comic-btn py-2 rounded-xl bg-[#0E7C3A] hover:bg-[#139A43] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
-                            >
-                              Comprar Agora
-                            </button>
-                          )}
-                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+
+                {marketTotalPages > 1 && (
+                  <div className="flex items-center justify-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      disabled={safeMarketPage <= 1}
+                      onClick={() => setMarketPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1.5 rounded-lg border-2 border-[#111315] bg-white text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                    >
+                      ← Anterior
+                    </button>
+                    <span className="text-xs font-extrabold px-2">
+                      Página {safeMarketPage} de {marketTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeMarketPage >= marketTotalPages}
+                      onClick={() => setMarketPage((p) => Math.min(marketTotalPages, p + 1))}
+                      className="px-3 py-1.5 rounded-lg border-2 border-[#111315] bg-white text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+                    >
+                      Próxima →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -607,8 +879,8 @@ export const MercadoPage: React.FC = () => {
                   Você não tem figurinhas repetidas no momento. Abra mais pacotes!
                 </p>
               ) : (
-                <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
-                  {myDuplicates.map((dup) => {
+                <div className="space-y-3">
+                  {pagedDuplicates.map((dup) => {
                     const st = dup.sticker;
                     const quickVal = quickSellValues[st.rarity] ?? 20;
                     const suggestedPrice = Math.round(quickVal * 1.6);
@@ -661,6 +933,29 @@ export const MercadoPage: React.FC = () => {
                       </div>
                     );
                   })}
+                  {dupTotalPages > 1 && (
+                    <div className="flex items-center justify-between pt-2">
+                      <button
+                        type="button"
+                        disabled={safeDupPage <= 1}
+                        onClick={() => setDupPage((p) => Math.max(1, p - 1))}
+                        className="px-2.5 py-1 rounded-lg border border-[#111315] bg-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        ← Anterior
+                      </button>
+                      <span className="text-[11px] font-extrabold">
+                        {safeDupPage}/{dupTotalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeDupPage >= dupTotalPages}
+                        onClick={() => setDupPage((p) => Math.min(dupTotalPages, p + 1))}
+                        className="px-2.5 py-1 rounded-lg border border-[#111315] bg-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        Próxima →
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -707,39 +1002,108 @@ export const MercadoPage: React.FC = () => {
               <h2 className="font-display text-2xl sm:text-3xl">PROPOR NOVA TROCA</h2>
             </div>
 
-            {/* Step 1: Select Community Trader */}
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider mb-1.5">
-                1. Escolha o Jogador com Figurinhas Repetidas
-              </label>
+            {/* Step 1: Filters (NO user filter — filter by search, album, rarity, category) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-[#FAF8F2] border-2 border-[#111315]/25">
+              <div className="relative col-span-2 sm:col-span-1">
+                <Search className="w-3.5 h-3.5 text-[#111315]/45 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={tradeSearch}
+                  onChange={(e) => {
+                    setTradeSearch(e.target.value);
+                    setOfferPage(1);
+                    setRequestPage(1);
+                  }}
+                  placeholder="Buscar figurinha..."
+                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-white text-xs font-bold"
+                />
+              </div>
               <select
-                value={selectedTraderId}
+                value={tradeAlbumId}
                 onChange={(e) => {
-                  setSelectedTraderId(e.target.value);
-                  setRequestIds([]);
+                  setTradeAlbumId(e.target.value);
+                  setOfferPage(1);
+                  setRequestPage(1);
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-bold"
+                className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-white text-xs font-extrabold"
               >
-                {traders.map((tr) => (
-                  <option key={tr.id} value={tr.id}>
-                    {tr.name} (@{tr.username}) — {tr.duplicates.length} figurinha(s) repetida(s)
+                <option value="ALL">Todos Álbuns</option>
+                {albumsList.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={tradeRarity}
+                onChange={(e) => {
+                  setTradeRarity(e.target.value);
+                  setOfferPage(1);
+                  setRequestPage(1);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-white text-xs font-extrabold"
+              >
+                <option value="ALL">Todas Raridades</option>
+                {(Object.keys(RARITY_META) as Rarity[]).map((r) => (
+                  <option key={r} value={r}>
+                    {RARITY_META[r].label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={tradeCategory}
+                onChange={(e) => {
+                  setTradeCategory(e.target.value);
+                  setOfferPage(1);
+                  setRequestPage(1);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-white text-xs font-extrabold"
+              >
+                <option value="ALL">Todas Categorias</option>
+                {allCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Step 2: What I offer */}
+            {/* Step 2: What I offer (Paginated) */}
             <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider mb-2">
-                2. Ofereço (Suas Repetidas — selecione 1 ou mais)
-              </label>
-              {myDuplicates.length === 0 ? (
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-extrabold uppercase tracking-wider">
+                  1. Ofereço (Suas Repetidas — selecione 1 ou mais)
+                </label>
+                {offerTotalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={safeOfferPage <= 1}
+                      onClick={() => setOfferPage((p) => Math.max(1, p - 1))}
+                      className="px-2 py-0.5 rounded border border-[#111315] text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      ←
+                    </button>
+                    <span className="text-[11px] font-extrabold">
+                      {safeOfferPage}/{offerTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeOfferPage >= offerTotalPages}
+                      onClick={() => setOfferPage((p) => Math.min(offerTotalPages, p + 1))}
+                      className="px-2 py-0.5 rounded border border-[#111315] text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      →
+                    </button>
+                  </div>
+                )}
+              </div>
+              {pagedOffers.length === 0 ? (
                 <p className="text-xs text-[#111315]/55 bg-[#FAF8F2] p-3 rounded-xl">
-                  Você precisa de figurinhas repetidas para propor uma troca.
+                  Nenhuma figurinha repetida encontrada neste filtro.
                 </p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {myDuplicates.map((d) => {
+                  {pagedOffers.map((d) => {
                     const checked = offerIds.includes(d.stickerId);
                     return (
                       <button
@@ -774,22 +1138,52 @@ export const MercadoPage: React.FC = () => {
               )}
             </div>
 
-            {/* Step 3: What I request */}
-            {selectedTrader && (
-              <div>
-                <label className="block text-xs font-extrabold uppercase tracking-wider mb-2">
-                  3. Em Troca De (Repetidas de @{selectedTrader.username})
+            {/* Step 3: What I request (Filtered & Paginated across all available collectors) */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-extrabold uppercase tracking-wider">
+                  2. Quero Receber (Disponíveis na Comunidade)
                 </label>
+                {requestTotalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={safeRequestPage <= 1}
+                      onClick={() => setRequestPage((p) => Math.max(1, p - 1))}
+                      className="px-2 py-0.5 rounded border border-[#111315] text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      ←
+                    </button>
+                    <span className="text-[11px] font-extrabold">
+                      {safeRequestPage}/{requestTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeRequestPage >= requestTotalPages}
+                      onClick={() => setRequestPage((p) => Math.min(requestTotalPages, p + 1))}
+                      className="px-2 py-0.5 rounded border border-[#111315] text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      →
+                    </button>
+                  </div>
+                )}
+              </div>
+              {pagedRequests.length === 0 ? (
+                <p className="text-xs text-[#111315]/55 bg-[#FAF8F2] p-3 rounded-xl">
+                  Nenhuma figurinha disponível para troca neste filtro.
+                </p>
+              ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {selectedTrader.duplicates.map((d: any) => {
-                    const checked = requestIds.includes(d.stickerId);
+                  {pagedRequests.map((entry: any) => {
+                    const st = entry.sticker;
+                    const checked = requestIds.includes(st.id);
                     return (
                       <button
-                        key={d.stickerId}
+                        key={st.id}
                         type="button"
                         onClick={() =>
                           setRequestIds((prev) =>
-                            checked ? prev.filter((i) => i !== d.stickerId) : [...prev, d.stickerId]
+                            checked ? prev.filter((i) => i !== st.id) : [...prev, st.id]
                           )
                         }
                         className={`p-2 rounded-xl border-2 text-left flex items-center gap-2 transition cursor-pointer ${
@@ -799,22 +1193,22 @@ export const MercadoPage: React.FC = () => {
                         }`}
                       >
                         <img
-                          src={d.sticker.imageUrl}
-                          alt={d.sticker.name}
+                          src={st.imageUrl}
+                          alt={st.name}
                           className="w-9 h-12 rounded object-cover border border-[#111315] shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold truncate">{d.sticker.name}</p>
+                          <p className="text-[11px] font-extrabold truncate">{st.name}</p>
                           <p className="text-[9px] font-bold opacity-70">
-                            {RARITY_META[d.sticker.rarity as Rarity]?.label}
+                            {RARITY_META[st.rarity as Rarity]?.label} • {entry.availableCount} disp.
                           </p>
                         </div>
                       </button>
                     );
                   })}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
             <div>
               <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
@@ -829,7 +1223,14 @@ export const MercadoPage: React.FC = () => {
             </div>
 
             <button
-              onClick={handleCreateTrade}
+              onClick={() =>
+                setConfirmAction({
+                  title: 'Confirmar Proposta de Troca',
+                  description: `Você está oferecendo ${offerIds.length} figurinha(s) repetida(s) em troca de ${requestIds.length} figurinha(s). Enviar proposta?`,
+                  confirmLabel: 'Confirmar & Enviar Troca',
+                  onConfirm: handleCreateTrade,
+                })
+              }
               disabled={offerIds.length === 0 || requestIds.length === 0}
               className="w-full comic-btn py-3 rounded-xl bg-[#0E7C3A] hover:bg-[#139A43] text-white font-display text-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
@@ -900,7 +1301,14 @@ export const MercadoPage: React.FC = () => {
                       {t.status === 'PENDING' && (
                         <div className="flex gap-2 pt-1">
                           <button
-                            onClick={() => handleTradeAction(t.id, 'accept')}
+                            onClick={() =>
+                              setConfirmAction({
+                                title: 'Confirmar Troca',
+                                description: `Aceitar a troca com @${t.proposer?.username}? As figurinhas serão transferidas imediatamente.`,
+                                confirmLabel: 'Confirmar Troca',
+                                onConfirm: () => handleTradeAction(t.id, 'accept'),
+                              })
+                            }
                             className="flex-1 comic-btn py-2 rounded-lg bg-[#0E7C3A] text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <Check className="w-4 h-4" /> Aceitar Troca
@@ -971,6 +1379,48 @@ export const MercadoPage: React.FC = () => {
           loadAll();
         }}
       />
+
+      {/* Confirmation Modal before Buying, Selling, or Trading */}
+      {confirmAction && (
+        <div
+          className="fixed inset-0 z-50 bg-[#111315]/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !confirmBusy && setConfirmAction(null)}
+        >
+          <div
+            className="w-full max-w-md comic-card bg-[#FAF8F2] p-6 relative space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-2xl leading-none">{confirmAction.title}</h3>
+            <p className="text-sm font-semibold text-[#111315]/80">{confirmAction.description}</p>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={confirmBusy}
+                onClick={() => setConfirmAction(null)}
+                className="flex-1 py-2.5 rounded-xl border-2 border-[#111315] bg-white text-xs font-extrabold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await confirmAction.onConfirm();
+                    setConfirmAction(null);
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+                className="flex-1 comic-btn py-2.5 rounded-xl bg-[#0E7C3A] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+              >
+                {confirmBusy ? 'Processando...' : confirmAction.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

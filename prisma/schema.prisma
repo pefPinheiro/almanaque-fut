@@ -271,6 +271,7 @@ model UserSticker {
   stickerId  String
   sticker    Sticker  @relation(fields: [stickerId], references: [id], onDelete: Cascade)
   quantity   Int      @default(1)
+  pasted     Boolean  @default(false)
   obtainedAt DateTime @default(now())
 
   @@unique([userId, stickerId])
@@ -352,20 +353,26 @@ model PromoRedemption {
 }
 
 model MarketListing {
-  id         String    @id @default(cuid())
-  sellerId   String
-  seller     User      @relation("SellerListings", fields: [sellerId], references: [id], onDelete: Cascade)
-  buyerId    String?
-  buyer      User?     @relation("BuyerListings", fields: [buyerId], references: [id], onDelete: SetNull)
-  itemType   String    // "STICKER" | "PACK"
-  stickerId  String?
-  sticker    Sticker?  @relation(fields: [stickerId], references: [id], onDelete: Cascade)
-  packTypeId String?
-  packType   PackType? @relation(fields: [packTypeId], references: [id], onDelete: Cascade)
-  price      Int
-  status     String    @default("ACTIVE") // "ACTIVE" | "SOLD" | "CANCELLED"
-  createdAt  DateTime  @default(now())
-  soldAt     DateTime?
+  id              String    @id @default(cuid())
+  sellerId        String
+  seller          User      @relation("SellerListings", fields: [sellerId], references: [id], onDelete: Cascade)
+  buyerId         String?
+  buyer           User?     @relation("BuyerListings", fields: [buyerId], references: [id], onDelete: SetNull)
+  itemType        String    // "STICKER" | "PACK"
+  stickerId       String?
+  sticker         Sticker?  @relation(fields: [stickerId], references: [id], onDelete: Cascade)
+  packTypeId      String?
+  packType        PackType? @relation(fields: [packTypeId], references: [id], onDelete: Cascade)
+  price           Int
+  originalPrice   Int?
+  quantity        Int       @default(1)
+  isAdminListing  Boolean   @default(false)
+  isOfficialPromo Boolean   @default(false)
+  promoLabel      String    @default("")
+  expiresAt       DateTime?
+  status          String    @default("ACTIVE") // "ACTIVE" | "SOLD" | "CANCELLED" | "EXPIRED"
+  createdAt       DateTime  @default(now())
+  soldAt          DateTime?
 }
 
 model TradeOffer {

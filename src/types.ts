@@ -149,6 +149,7 @@ export interface Sticker {
   compositeIndex?: number | null;
   compositeUseCrop?: boolean;
   owned?: boolean;
+  pasted?: boolean;
   quantity?: number;
   duplicates?: number;
 }
@@ -164,6 +165,7 @@ export interface AlbumSummary {
   pagesCount?: number;
   totalStickers: number;
   collectedCount: number;
+  unpastedCount?: number;
   duplicatesCount: number;
   progressPercent: number;
   isComplete: boolean;

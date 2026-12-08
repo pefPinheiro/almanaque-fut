@@ -229,4 +229,55 @@ router.post('/open', requireAuth, async (req, res) => {
   }
 });
 
+router.post('/quick-sell', requireAuth, async (req, res) => {
+  try {
+    const packTypeId = String(req.body?.packTypeId || '');
+    const quantity = Math.max(1, Math.min(20, Number(req.body?.quantity || 1)));
+    const userId = req.user!.id;
+
+    if (!packTypeId) return res.status(400).json({ error: 'Pacote inválido.' });
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pack = await tx.packType.findUnique({ where: { id: packTypeId } });
+      if (!pack) throw new Error('NOT_FOUND:Pacote não encontrado.');
+
+      const dec = await tx.userPack.updateMany({
+        where: { userId, packTypeId, quantity: { gte: quantity } },
+        data: { quantity: { decrement: quantity } },
+      });
+      if (dec.count === 0) {
+        throw new Error('NO_PACK:Você não possui pacotes suficientes para vender.');
+      }
+
+      const unitPrice = Math.max(5, Math.round(pack.price * 0.7));
+      const earned = unitPrice * quantity;
+
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: { coins: { increment: earned } },
+        select: { coins: true },
+      });
+
+      await tx.coinTransaction.create({
+        data: {
+          userId,
+          amount: earned,
+          type: 'PACK_SELL',
+          description: `Venda rápida de ${quantity}x ${pack.name}`,
+        },
+      });
+
+      return { earned, coins: updatedUser.coins, packName: pack.name };
+    });
+
+    await logActivity(req, userId, 'MARKET_BUY', `Venda rápida de ${quantity}x ${result.packName} (+${result.earned} FUT)`);
+    return res.json(result);
+  } catch (err: any) {
+    const msg = String(err?.message || '');
+    if (msg.includes(':')) return res.status(400).json({ error: msg.split(':').slice(1).join(':') });
+    console.error('Quick sell pack error:', err);
+    return res.status(500).json({ error: 'Erro ao vender pacote.' });
+  }
+});
+
 export default router;

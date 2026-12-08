@@ -14,6 +14,7 @@ import {
   PlusCircle,
   Gift,
   Trash2,
+  Store,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp } from '../../context/AppContext';
@@ -25,8 +26,9 @@ import { AdminVideosTab } from './AdminVideosTab';
 import { AdminCmsTab } from './AdminCmsTab';
 import { AdminUsuariosTab } from './AdminUsuariosTab';
 import { AdminCleanupTab } from './AdminCleanupTab';
+import { AdminMercadoTab } from './AdminMercadoTab';
 
-type AdminTab = 'overview' | 'albuns' | 'pacotes' | 'promos' | 'jogos' | 'usuarios' | 'videos' | 'cms' | 'cleanup';
+type AdminTab = 'overview' | 'albuns' | 'pacotes' | 'mercado' | 'promos' | 'jogos' | 'usuarios' | 'videos' | 'cms' | 'cleanup';
 
 export const AdminPage: React.FC = () => {
   const { user, loading, config, notify } = useApp();
@@ -73,6 +75,7 @@ export const AdminPage: React.FC = () => {
     { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
     { id: 'albuns', label: 'Estúdio de Álbuns & Figurinhas', icon: BookOpen },
     { id: 'pacotes', label: 'Pacotes & Bônus', icon: Package },
+    { id: 'mercado', label: 'Mercado & Promoções', icon: Store },
     { id: 'promos', label: 'Códigos Promocionais', icon: Gift },
     { id: 'jogos', label: 'Ligas, Times & Apuração', icon: Trophy },
     { id: 'usuarios', label: 'Usuários, Acessos & Trocas', icon: Users },
@@ -265,6 +268,7 @@ export const AdminPage: React.FC = () => {
 
           {activeTab === 'albuns' && <AdminAlbunsTab />}
           {activeTab === 'pacotes' && <AdminPacotesTab />}
+          {activeTab === 'mercado' && <AdminMercadoTab />}
           {activeTab === 'promos' && <AdminPromosTab />}
           {activeTab === 'jogos' && <AdminJogosTab />}
           {activeTab === 'usuarios' && <AdminUsuariosTab />}
