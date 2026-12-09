@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { RARITY_META, type Sticker } from '../types';
 
 interface StickerCardProps {
@@ -341,7 +341,7 @@ export const StickerCard: React.FC<StickerCardProps> = ({
               <p className="font-condensed font-extrabold uppercase tracking-wide text-[10px] sm:text-xs truncate leading-tight">
                 {sticker.name}
               </p>
-              {isLegendary && <Sparkles className="w-3 h-3 text-[#F9C80E] shrink-0" />}
+              {isLegendary && <Zap className="w-3 h-3 text-[#F9C80E] shrink-0" />}
             </div>
             <div className="flex items-center justify-between mt-0.5 gap-1">
               <span

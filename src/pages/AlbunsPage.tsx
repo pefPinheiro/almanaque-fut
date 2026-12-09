@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import {
   BookOpen,
   Gift,
-  Sparkles,
+  Zap,
   X,
   Coins,
   Repeat,
@@ -309,7 +309,7 @@ export const AlbunsPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#0E7C3A]">
-            <Sparkles className="w-4 h-4" /> Álbuns Ilustrados • Diagramação Editorial • Efeitos 3D
+            <Zap className="w-4 h-4" /> Álbuns Ilustrados • Diagramação Editorial • Efeitos 3D
           </span>
           <h1 className="font-display text-4xl sm:text-5xl tracking-wide mt-0.5">
             {config?.modules?.albuns?.title || 'ÁLBUNS & FIGURINHAS'}
@@ -432,7 +432,7 @@ export const AlbunsPage: React.FC = () => {
                     disabled={pastingId === 'ALL'}
                     className="comic-btn bg-[#0E7C3A] text-white font-display text-base px-4 py-2 rounded-xl inline-flex items-center gap-1.5 cursor-pointer animate-pulse"
                   >
-                    <Sparkles className="w-4 h-4 text-[#F9C80E]" />
+                    <Zap className="w-4 h-4 text-[#F9C80E]" />
                     {pastingId === 'ALL'
                       ? 'COLANDO...'
                       : `COLAR TODAS (${activeAlbum.unpastedCount})`}
@@ -658,7 +658,7 @@ export const AlbunsPage: React.FC = () => {
                               onClick={() => handlePasteSticker(st)}
                               className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 px-3 py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] border-2 border-[#111315] shadow-[2px_2px_0px_#111315] text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer hover:scale-105 transition animate-pulse"
                             >
-                              <Sparkles className="w-3.5 h-3.5 text-[#0E7C3A]" />
+                              <Zap className="w-3.5 h-3.5 text-[#0E7C3A]" />
                               {pastingId === st.id ? 'Colando...' : 'Colar Figurinha'}
                             </button>
                           )}
@@ -809,7 +809,7 @@ export const AlbunsPage: React.FC = () => {
                               onClick={() => handlePasteSticker(st)}
                               className="mt-1.5 w-full py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer animate-pulse"
                             >
-                              <Sparkles className="w-3.5 h-3.5 text-[#0E7C3A]" /> Colar Figurinha
+                              <Zap className="w-3.5 h-3.5 text-[#0E7C3A]" /> Colar Figurinha
                             </button>
                           )}
                         </div>
@@ -920,7 +920,7 @@ export const AlbunsPage: React.FC = () => {
                           onClick={() => handlePasteSticker(st)}
                           className="w-full max-w-[160px] py-1 rounded-lg bg-[#F9C80E] text-[#111315] border-2 border-[#111315] text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer animate-pulse"
                         >
-                          <Sparkles className="w-3 h-3 text-[#0E7C3A]" /> Colar
+                          <Zap className="w-3 h-3 text-[#0E7C3A]" /> Colar
                         </button>
                       )}
                     </div>

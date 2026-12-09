@@ -7,7 +7,7 @@ import {
   ExternalLink,
   Award,
   Crown,
-  Sparkles,
+  Zap,
   Lock,
   CheckCircle2,
   BookOpen,
@@ -299,7 +299,7 @@ export const RankingsPage: React.FC = () => {
               {/* Colecionadores Lendários & Álbuns Fechados */}
               <div className="comic-card p-5 bg-white space-y-3">
                 <h3 className="font-display text-2xl flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-[#7B2CBF]" /> HALL DOS COLECIONADORES
+                  <Zap className="w-5 h-5 text-[#7B2CBF]" /> HALL DOS COLECIONADORES
                 </h3>
                 {trophyRoom.albumChampions?.length > 0 && (
                   <div className="space-y-2 mb-3">

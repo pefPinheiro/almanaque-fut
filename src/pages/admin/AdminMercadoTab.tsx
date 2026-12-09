@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Store, Sparkles, Clock, Tag, XCircle, PlusCircle, PackageCheck } from 'lucide-react';
+import { Store, Clock, Tag, XCircle, PlusCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp } from '../../context/AppContext';
 import { RARITY_META, SUGGESTED_STICKER_PRICES, type Rarity } from '../../types';
@@ -29,6 +29,7 @@ export const AdminMercadoTab: React.FC = () => {
 
   // Create form
   const [filterAlbumId, setFilterAlbumId] = useState('ALL');
+  const [filterPageId, setFilterPageId] = useState('ALL');
   const [stickerId, setStickerId] = useState('');
   const [price, setPrice] = useState(150);
   const [originalPrice, setOriginalPrice] = useState<string>('');
@@ -59,10 +60,25 @@ export const AdminMercadoTab: React.FC = () => {
     load();
   }, []);
 
+  const selectedAlbumObj = useMemo(
+    () => albums.find((a) => a.id === filterAlbumId) || null,
+    [albums, filterAlbumId]
+  );
+
+  const albumPages = selectedAlbumObj?.pages || [];
+
   const filteredStickers = useMemo(() => {
-    if (filterAlbumId === 'ALL') return stickers;
-    return stickers.filter((s) => s.albumId === filterAlbumId);
-  }, [stickers, filterAlbumId]);
+    let list = filterAlbumId === 'ALL' ? stickers : stickers.filter((s) => s.albumId === filterAlbumId);
+    if (filterAlbumId !== 'ALL' && filterPageId !== 'ALL') {
+      const pg = albumPages.find((p: any) => p.id === filterPageId);
+      if (pg) {
+        const pgSlots = JSON.parse(pg.slotsJson || '[]') as Array<{ stickerNumber: number }>;
+        const nums = new Set(pgSlots.map((sl) => Number(sl.stickerNumber)));
+        list = list.filter((s) => nums.has(Number(s.number)));
+      }
+    }
+    return list;
+  }, [stickers, filterAlbumId, filterPageId, albumPages]);
 
   useEffect(() => {
     if (filteredStickers.length > 0 && !filteredStickers.some((s) => s.id === stickerId)) {
@@ -147,12 +163,15 @@ export const AdminMercadoTab: React.FC = () => {
         </div>
 
         <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-extrabold uppercase mb-1">Filtrar por Álbum</label>
+              <label className="block text-xs font-extrabold uppercase mb-1">1. Álbum</label>
               <select
                 value={filterAlbumId}
-                onChange={(e) => setFilterAlbumId(e.target.value)}
+                onChange={(e) => {
+                  setFilterAlbumId(e.target.value);
+                  setFilterPageId('ALL');
+                }}
                 className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-xs font-extrabold"
               >
                 <option value="ALL">Todos os Álbuns</option>
@@ -164,7 +183,23 @@ export const AdminMercadoTab: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold uppercase mb-1">Figurinha</label>
+              <label className="block text-xs font-extrabold uppercase mb-1">2. Página do Álbum</label>
+              <select
+                value={filterPageId}
+                disabled={filterAlbumId === 'ALL'}
+                onChange={(e) => setFilterPageId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-xs font-extrabold disabled:opacity-50"
+              >
+                <option value="ALL">Todas as Páginas</option>
+                {albumPages.map((p: any) => (
+                  <option key={p.id} value={p.id}>
+                    Pág. {p.pageNumber} — {p.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-extrabold uppercase mb-1">3. Figurinha</label>
               <select
                 required
                 value={stickerId}
@@ -180,7 +215,7 @@ export const AdminMercadoTab: React.FC = () => {
               >
                 {filteredStickers.map((s) => (
                   <option key={s.id} value={s.id}>
-                    #{String(s.number).padStart(2, '0')} {s.name} ({RARITY_META[s.rarity as Rarity]?.label}) — {s.album?.name}
+                    #{String(s.number).padStart(2, '0')} {s.name} ({RARITY_META[s.rarity as Rarity]?.label})
                   </option>
                 ))}
               </select>
@@ -277,7 +312,7 @@ export const AdminMercadoTab: React.FC = () => {
                 onChange={(e) => setIsOfficialPromo(e.target.checked)}
                 className="w-4 h-4 accent-[#0E7C3A]"
               />
-              <Sparkles className="w-4 h-4 text-[#F9C80E]" />
+              <Tag className="w-4 h-4 text-[#0E7C3A]" />
               Destacar como Promoção / Evento Oficial no Topo do Mercado
             </label>
             <input

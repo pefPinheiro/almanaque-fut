@@ -17,7 +17,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Info,
-  Sparkles,
+  Zap,
   Gift,
   KeyRound,
 } from 'lucide-react';
@@ -251,7 +251,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   to="/cadastro"
                   className="comic-btn px-3.5 py-1.5 rounded-lg bg-[#0E7C3A] text-white text-sm font-bold inline-flex items-center gap-1.5"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#F9C80E]" />
+                  <Zap className="w-3.5 h-3.5 text-[#F9C80E]" />
                   Criar Conta
                 </Link>
               </div>

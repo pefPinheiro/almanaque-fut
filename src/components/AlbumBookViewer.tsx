@@ -7,7 +7,7 @@ import {
   BookOpen,
   Puzzle,
   Eye,
-  Sparkles,
+  Zap,
 } from 'lucide-react';
 import { StickerCard } from './StickerCard';
 import type { AlbumPage, AlbumSlotConfig, AlbumSummary, Sticker } from '../types';
@@ -230,7 +230,7 @@ export const AlbumBookViewer: React.FC<AlbumBookViewerProps> = ({
                   <div className="absolute inset-0 halftone-light opacity-10 pointer-events-none" />
                   <div className="relative z-10 space-y-4">
                     <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#00B4D8]">
-                      <Sparkles className="w-4 h-4" /> Almanaque Fut • Edição Colecionador
+                      <Zap className="w-4 h-4" /> Almanaque Fut • Edição Colecionador
                     </div>
                     <h3 className="font-display text-4xl sm:text-5xl leading-none text-[#F9C80E]">
                       {album.name}

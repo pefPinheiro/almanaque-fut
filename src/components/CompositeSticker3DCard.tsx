@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { RARITY_META, type CompositeType, type Rarity, type Sticker } from '../types';
 
 interface CompositeSticker3DCardProps {
@@ -168,7 +168,7 @@ export const CompositeSticker3DCard: React.FC<CompositeSticker3DCardProps> = ({
           <div className="min-w-0">
             <p className="font-display text-sm tracking-wide truncate leading-none">{title}</p>
             <p className="text-[10px] font-bold text-[#F9C80E] mt-0.5 flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> {meta.label} • Quadro Completo ({parts.length}/{parts.length})
+              <Zap className="w-3 h-3" /> {meta.label} • Quadro Completo ({parts.length}/{parts.length})
             </p>
           </div>
           <span className="px-2 py-0.5 rounded bg-[#F9C80E] text-[#111315] text-[9px] font-extrabold shrink-0">

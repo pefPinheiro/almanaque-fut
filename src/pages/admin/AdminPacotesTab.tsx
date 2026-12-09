@@ -73,16 +73,42 @@ export const AdminPacotesTab: React.FC = () => {
     [allStickers]
   );
 
+  const [curatedAlbumId, setCuratedAlbumId] = useState('ALL');
+  const [curatedPageId, setCuratedPageId] = useState('ALL');
+  const [curatedListPage, setCuratedListPage] = useState(1);
+
+  const curatedAlbumObj = useMemo(
+    () => albums.find((a) => a.id === curatedAlbumId) || null,
+    [albums, curatedAlbumId]
+  );
+  const curatedAlbumPages = curatedAlbumObj?.pages || [];
+
   const filteredStickerPicker = useMemo(() => {
     const q = stickerSearch.trim().toLowerCase();
-    return allStickers.filter(
+    let list = curatedAlbumId === 'ALL' ? allStickers : allStickers.filter((s) => s.albumId === curatedAlbumId);
+    if (curatedAlbumId !== 'ALL' && curatedPageId !== 'ALL') {
+      const pg = curatedAlbumPages.find((p: any) => p.id === curatedPageId);
+      if (pg) {
+        const nums = new Set(((pg.slots || []) as Array<{ stickerNumber: number }>).map((sl) => Number(sl.stickerNumber)));
+        list = list.filter((s) => nums.has(Number(s.number)));
+      }
+    }
+    return list.filter(
       (s) =>
         !q ||
         s.name.toLowerCase().includes(q) ||
         s.category.toLowerCase().includes(q) ||
         s.albumName.toLowerCase().includes(q)
     );
-  }, [allStickers, stickerSearch]);
+  }, [allStickers, stickerSearch, curatedAlbumId, curatedPageId, curatedAlbumPages]);
+
+  const CURATED_PAGE_SIZE = 12;
+  const curatedTotalPages = Math.max(1, Math.ceil(filteredStickerPicker.length / CURATED_PAGE_SIZE));
+  const safeCuratedPage = Math.min(curatedListPage, curatedTotalPages);
+  const pagedCuratedStickers = filteredStickerPicker.slice(
+    (safeCuratedPage - 1) * CURATED_PAGE_SIZE,
+    safeCuratedPage * CURATED_PAGE_SIZE
+  );
 
   const totalWeight = Object.values(weights).reduce((a, b) => a + Number(b || 0), 0);
 
@@ -309,6 +335,29 @@ export const AdminPacotesTab: React.FC = () => {
                     );
                   })}
                 </div>
+                {curatedTotalPages > 1 && (
+                  <div className="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      disabled={safeCuratedPage <= 1}
+                      onClick={() => setCuratedListPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 rounded border border-[#111315] bg-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      ← Anterior
+                    </button>
+                    <span className="text-[11px] font-extrabold">
+                      Página {safeCuratedPage} de {curatedTotalPages} ({filteredStickerPicker.length} itens)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeCuratedPage >= curatedTotalPages}
+                      onClick={() => setCuratedListPage((p) => Math.min(curatedTotalPages, p + 1))}
+                      className="px-2.5 py-1 rounded border border-[#111315] bg-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      Próxima →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -345,6 +394,41 @@ export const AdminPacotesTab: React.FC = () => {
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-2">
+                  <select
+                    value={curatedAlbumId}
+                    onChange={(e) => {
+                      setCuratedAlbumId(e.target.value);
+                      setCuratedPageId('ALL');
+                      setCuratedListPage(1);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-white text-xs font-extrabold"
+                  >
+                    <option value="ALL">Todos os Álbuns</option>
+                    {albums.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={curatedPageId}
+                    disabled={curatedAlbumId === 'ALL'}
+                    onChange={(e) => {
+                      setCuratedPageId(e.target.value);
+                      setCuratedListPage(1);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-white text-xs font-extrabold disabled:opacity-50"
+                  >
+                    <option value="ALL">Todas as Páginas</option>
+                    {curatedAlbumPages.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        Pág. {p.pageNumber} — {p.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-2">
                   <input
                     value={filterCategory}
                     onChange={(e) => setFilterCategory(e.target.value)}
@@ -353,14 +437,17 @@ export const AdminPacotesTab: React.FC = () => {
                   />
                   <input
                     value={stickerSearch}
-                    onChange={(e) => setStickerSearch(e.target.value)}
+                    onChange={(e) => {
+                      setStickerSearch(e.target.value);
+                      setCuratedListPage(1);
+                    }}
                     placeholder="Filtrar figurinhas..."
                     className="px-2.5 py-1.5 rounded-lg border border-[#111315]/30 bg-white text-xs font-semibold"
                   />
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
-                  {filteredStickerPicker.map((s) => {
+                <div className="grid sm:grid-cols-2 gap-1.5">
+                  {pagedCuratedStickers.map((s) => {
                     const checked = stickerIds.includes(s.id);
                     return (
                       <button
@@ -386,6 +473,29 @@ export const AdminPacotesTab: React.FC = () => {
                     );
                   })}
                 </div>
+                {curatedTotalPages > 1 && (
+                  <div className="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      disabled={safeCuratedPage <= 1}
+                      onClick={() => setCuratedListPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 rounded border border-[#111315] bg-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      ← Anterior
+                    </button>
+                    <span className="text-[11px] font-extrabold">
+                      Página {safeCuratedPage} de {curatedTotalPages} ({filteredStickerPicker.length} itens)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeCuratedPage >= curatedTotalPages}
+                      onClick={() => setCuratedListPage((p) => Math.min(curatedTotalPages, p + 1))}
+                      className="px-2.5 py-1 rounded border border-[#111315] bg-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      Próxima →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

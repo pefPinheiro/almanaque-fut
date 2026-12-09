@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { Sparkles, X, Eye } from 'lucide-react';
+import { Zap, X, Eye } from 'lucide-react';
 import type { Sticker } from '../types';
 import { StickerCard } from './StickerCard';
 
@@ -133,7 +133,7 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                 disabled={stage === 'ripping'}
                 className="mt-8 comic-btn bg-[#F9C80E] hover:bg-[#FFD93D] text-[#111315] font-display text-xl tracking-wide px-8 py-3 rounded-xl inline-flex items-center gap-2 cursor-pointer"
               >
-                <Sparkles className="w-5 h-5" />
+                <Zap className="w-5 h-5" />
                 {stage === 'ripping' ? 'RASGANDO PACOTE...' : 'RASGAR PACOTE AGORA!'}
               </button>
             </motion.div>

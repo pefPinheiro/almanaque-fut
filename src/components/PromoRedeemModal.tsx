@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Gift, X, Sparkles, Coins, Package, CheckCircle2, Ticket } from 'lucide-react';
+import { Gift, X, Zap, Coins, Package, CheckCircle2, Ticket } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { StickerCard } from './StickerCard';
@@ -125,7 +125,7 @@ export const PromoRedeemModal: React.FC<PromoRedeemModalProps> = ({ open, onClos
         {reward && (
           <div className="p-4 rounded-2xl bg-[#111315] text-white border-2 border-[#F9C80E] text-center space-y-3">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F9C80E] text-[#111315] text-xs font-extrabold uppercase">
-              <Sparkles className="w-3.5 h-3.5" /> Prêmio Resgatado!
+              <Zap className="w-3.5 h-3.5" /> Prêmio Resgatado!
             </div>
 
             {reward.rewardType === 'COINS' && (

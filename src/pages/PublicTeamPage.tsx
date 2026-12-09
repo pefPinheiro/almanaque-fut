@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Trophy, BookOpen, Calendar, Sparkles } from 'lucide-react';
+import { ArrowLeft, Trophy, BookOpen, Calendar, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import { ClubCrest, ClubJersey } from '../components/ClubVisuals';
 import { StickerCard } from '../components/StickerCard';
@@ -101,7 +101,7 @@ export const PublicTeamPage: React.FC = () => {
         <div className="flex items-center justify-between mb-5">
           <div>
             <span className="text-xs font-extrabold uppercase tracking-widest text-[#0E7C3A] flex items-center gap-1">
-              <Sparkles className="w-4 h-4" /> Galeria do Colecionador
+              <Zap className="w-4 h-4" /> Galeria do Colecionador
             </span>
             <h2 className="font-display text-2xl sm:text-3xl">FIGURINHAS EM DESTAQUE</h2>
           </div>

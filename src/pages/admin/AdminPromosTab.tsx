@@ -14,6 +14,8 @@ export const AdminPromosTab: React.FC = () => {
   const [description, setDescription] = useState('');
   const [rewardType, setRewardType] = useState<'COINS' | 'STICKER' | 'PACK'>('COINS');
   const [coinsAmount, setCoinsAmount] = useState(250);
+  const [promoAlbumId, setPromoAlbumId] = useState('ALL');
+  const [promoPageId, setPromoPageId] = useState('ALL');
   const [stickerId, setStickerId] = useState('');
   const [packTypeId, setPackTypeId] = useState('');
   const [rewardQty, setRewardQty] = useState(1);
@@ -45,6 +47,20 @@ export const AdminPromosTab: React.FC = () => {
   const allStickers = albums.flatMap((a) =>
     (a.stickers || []).map((s: any) => ({ ...s, albumName: a.name }))
   );
+
+  const promoSelectedAlbum = albums.find((a) => a.id === promoAlbumId) || null;
+  const promoAlbumPages = promoSelectedAlbum?.pages || [];
+  const filteredPromoStickers = (() => {
+    let list = promoAlbumId === 'ALL' ? allStickers : allStickers.filter((s) => s.albumId === promoAlbumId);
+    if (promoAlbumId !== 'ALL' && promoPageId !== 'ALL') {
+      const pg = promoAlbumPages.find((p: any) => p.id === promoPageId);
+      if (pg) {
+        const nums = new Set(((pg.slots || []) as Array<{ stickerNumber: number }>).map((sl) => Number(sl.stickerNumber)));
+        list = list.filter((s) => nums.has(Number(s.number)));
+      }
+    }
+    return list;
+  })();
 
   const generateRandomCode = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -187,16 +203,50 @@ export const AdminPromosTab: React.FC = () => {
 
             {rewardType === 'STICKER' && (
               <>
+                <div>
+                  <label className="block text-xs font-extrabold uppercase mb-1">1. Álbum</label>
+                  <select
+                    value={promoAlbumId}
+                    onChange={(e) => {
+                      setPromoAlbumId(e.target.value);
+                      setPromoPageId('ALL');
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs font-bold"
+                  >
+                    <option value="ALL">Todos os Álbuns</option>
+                    {albums.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-extrabold uppercase mb-1">2. Página</label>
+                  <select
+                    value={promoPageId}
+                    disabled={promoAlbumId === 'ALL'}
+                    onChange={(e) => setPromoPageId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs font-bold disabled:opacity-50"
+                  >
+                    <option value="ALL">Todas as Páginas</option>
+                    {promoAlbumPages.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        Pág. {p.pageNumber} — {p.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-extrabold uppercase mb-1">Figurinha Premiada</label>
+                  <label className="block text-xs font-extrabold uppercase mb-1">3. Figurinha Premiada</label>
                   <select
                     value={stickerId}
                     onChange={(e) => setStickerId(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs font-bold"
                   >
-                    {allStickers.map((s) => (
+                    {filteredPromoStickers.map((s) => (
                       <option key={s.id} value={s.id}>
-                        [{s.albumName}] #{String(s.number).padStart(2, '0')} {s.name} ({s.rarity})
+                        #{String(s.number).padStart(2, '0')} {s.name} ({s.rarity}) — {s.albumName}
                       </option>
                     ))}
                   </select>

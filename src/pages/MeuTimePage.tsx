@@ -5,7 +5,7 @@ import {
   Shield,
   Save,
   ExternalLink,
-  Sparkles,
+  Zap,
   Palette,
   Star,
   Dices,
@@ -166,7 +166,7 @@ export const MeuTimePage: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#0E7C3A]">
-            <Sparkles className="w-4 h-4" /> Estúdio Visual do Clube • 12 Escudos • 10 Padrões • 10 Camisas
+            <Zap className="w-4 h-4" /> Estúdio Visual do Clube • 12 Escudos • 10 Padrões • 10 Camisas
           </span>
           <h1 className="font-display text-4xl sm:text-5xl tracking-wide mt-0.5">
             {config?.modules?.meuTime?.title || 'MEU TIME'}

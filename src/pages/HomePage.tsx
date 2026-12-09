@@ -8,7 +8,7 @@ import {
   Package,
   Coins,
   CalendarClock,
-  Sparkles,
+  Zap,
   X,
   Medal,
 } from 'lucide-react';
@@ -54,7 +54,7 @@ export const HomePage: React.FC = () => {
         <div className="relative z-10 p-6 sm:p-10 lg:p-12 grid lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7 space-y-5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F9C80E] text-[#111315] border-2 border-[#111315] font-condensed font-extrabold uppercase tracking-wider text-xs shadow-[2px_2px_0px_#111315]">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Zap className="w-3.5 h-3.5" />
               {activeConfig?.heroBadge || 'BRASILEIRÃO 2027 • PORTAL OFICIAL'}
             </div>
 

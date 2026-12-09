@@ -45893,7 +45893,14 @@ router10.get("/market", async (_req, res) => {
       }),
       prisma.album.findMany({
         orderBy: { sortOrder: "asc" },
-        select: { id: true, name: true }
+        select: {
+          id: true,
+          name: true,
+          pages: {
+            orderBy: { pageNumber: "asc" },
+            select: { id: true, pageNumber: true, title: true, slotsJson: true }
+          }
+        }
       })
     ]);
     const active = listings.filter((l) => l.status === "ACTIVE");

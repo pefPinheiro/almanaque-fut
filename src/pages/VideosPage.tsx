@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Play, PlaySquare, Search, X, Sparkles } from 'lucide-react';
+import { Play, PlaySquare, Search, X, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import type { VideoItem } from '../types';
@@ -106,7 +106,7 @@ export const VideosPage: React.FC = () => {
                   </span>
                   {v.featured && (
                     <span className="px-2 py-0.5 rounded-md bg-[#0E7C3A] text-white text-[10px] font-extrabold uppercase flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> Destaque
+                      <Zap className="w-3 h-3" /> Destaque
                     </span>
                   )}
                 </div>

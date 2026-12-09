@@ -6,7 +6,6 @@ import {
   Repeat,
   Store,
   Coins,
-  Sparkles,
   Tag,
   Check,
   X,
@@ -374,7 +373,7 @@ export const MercadoPage: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#0E7C3A]">
-            <Sparkles className="w-4 h-4" /> Economia 100% Virtual • Transações Atômicas
+            <Zap className="w-4 h-4" /> Economia 100% Virtual • Transações Atômicas
           </span>
           <h1 className="font-display text-4xl sm:text-5xl tracking-wide mt-0.5">
             {config?.modules?.mercado?.title || 'LOJA, PACOTES & MERCADO'}
@@ -571,7 +570,7 @@ export const MercadoPage: React.FC = () => {
                       onClick={() => handleOpenPack(item)}
                       className="w-full comic-btn py-3 rounded-xl bg-[#F9C80E] hover:bg-[#FFD93D] text-[#111315] font-display text-lg flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      <Sparkles className="w-5 h-5" />
+                      <Zap className="w-5 h-5" />
                       ABRIR PACOTE AGORA!
                     </button>
 
