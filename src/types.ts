@@ -263,3 +263,18 @@ export const RARITY_META: Record<
     effectHint: 'Prisma Diamante 3D + Borda Ouro Líquido',
   },
 };
+
+export const SUGGESTED_STICKER_PRICES: Record<Rarity, number> = {
+  COMMON: 150,
+  UNCOMMON: 250,
+  RARE: 450,
+  EPIC_GOLD: 800,
+  EPIC_INK: 1400,
+  LEGENDARY: 2500,
+};
+
+export const SUGGESTED_PACK_PRICES = [
+  { label: 'Pacote Padrão', price: 450 },
+  { label: 'Pacote Épico', price: 1000 },
+  { label: 'Pacote Lendário', price: 2500 },
+];

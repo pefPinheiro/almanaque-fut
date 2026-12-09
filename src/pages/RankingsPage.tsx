@@ -179,7 +179,7 @@ export const RankingsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {trophyRoom.userTrophies.map((tr: any) => {
                     const tierColor =
                       tr.tier === 'LEGEND'
@@ -189,36 +189,69 @@ export const RankingsPage: React.FC = () => {
                           : tr.tier === 'SILVER'
                             ? 'bg-slate-200 text-[#111315]'
                             : 'bg-amber-600 text-white';
+                    const pct = tr.target > 0 ? Math.min(100, Math.round(((tr.progress || 0) / tr.target) * 100)) : 0;
 
                     return (
                       <div
                         key={tr.id}
-                        className={`p-4 rounded-xl border-2 transition ${
+                        className={`p-4 rounded-xl border-2 transition flex flex-col justify-between ${
                           tr.unlocked
                             ? 'border-[#111315] bg-[#FAF8F2] shadow-[3px_3px_0px_#0E7C3A]'
-                            : 'border-dashed border-[#111315]/25 bg-slate-50 opacity-65'
+                            : 'border-dashed border-[#111315]/25 bg-slate-50 opacity-75'
                         }`}
                       >
-                        <div className="flex items-center justify-between mb-2.5">
-                          <span
-                            className={`w-10 h-10 rounded-xl border-2 border-[#111315] flex items-center justify-center ${
-                              tr.unlocked ? tierColor : 'bg-slate-200 text-slate-500'
-                            }`}
-                          >
-                            {tr.unlocked ? <Trophy className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
-                          </span>
-                          {tr.unlocked ? (
-                            <span className="px-2 py-0.5 rounded-full bg-[#0E7C3A] text-white text-[10px] font-extrabold inline-flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" /> Conquistado
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-2.5">
+                            <span
+                              className={`w-10 h-10 ${tr.kind === 'MEDAL' ? 'rounded-full' : 'rounded-xl'} border-2 border-[#111315] flex items-center justify-center shrink-0 ${
+                                tr.unlocked ? tierColor : 'bg-slate-200 text-slate-500'
+                              }`}
+                            >
+                              {tr.unlocked ? (
+                                tr.kind === 'MEDAL' ? <Medal className="w-5 h-5" /> : <Trophy className="w-5 h-5" />
+                              ) : (
+                                <Lock className="w-4 h-4" />
+                              )}
                             </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold">
-                              Bloqueado
-                            </span>
-                          )}
+                            <div className="flex items-center gap-1 flex-wrap justify-end">
+                              {tr.category && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#111315]/10 text-[#111315] text-[9px] font-extrabold uppercase">
+                                  {tr.category}
+                                </span>
+                              )}
+                              {tr.unlocked ? (
+                                <span className="px-2 py-0.5 rounded-full bg-[#0E7C3A] text-white text-[10px] font-extrabold inline-flex items-center gap-1">
+                                  <CheckCircle2 className="w-3 h-3" /> Conquistado
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold">
+                                  {tr.kind === 'MEDAL' ? 'Medalha' : 'Troféu'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <h4 className="font-display text-xl leading-tight">{tr.title}</h4>
+                          <p className="text-xs text-[#111315]/70 mt-1">{tr.description}</p>
                         </div>
-                        <h4 className="font-display text-xl leading-tight">{tr.title}</h4>
-                        <p className="text-xs text-[#111315]/70 mt-1">{tr.description}</p>
+
+                        {typeof tr.target === 'number' && (
+                          <div className="mt-3 pt-2 border-t border-[#111315]/10">
+                            <div className="flex justify-between text-[10px] font-extrabold text-[#111315]/65 mb-1">
+                              <span>Progresso</span>
+                              <span>
+                                {Math.min(tr.progress || 0, tr.target)}/{tr.target}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-[#111315]/10 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  tr.unlocked ? 'bg-[#0E7C3A]' : 'bg-[#F9C80E]'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

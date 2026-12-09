@@ -3,7 +3,7 @@ import { Gift, Trash2, Edit3, Save, CheckSquare, Square } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp } from '../../context/AppContext';
 import { ImageUploaderField } from '../../components/ImageUploaderField';
-import { RARITY_META, type PackScope, type Rarity } from '../../types';
+import { RARITY_META, SUGGESTED_PACK_PRICES, type PackScope, type Rarity } from '../../types';
 
 const DEFAULT_WEIGHTS: Record<Rarity, number> = {
   COMMON: 40,
@@ -216,6 +216,22 @@ export const AdminPacotesTab: React.FC = () => {
               <div>
                 <label className="block text-xs font-extrabold uppercase mb-1">Preço ({currency})</label>
                 <input type="number" min={1} value={price} onChange={(e) => setPrice(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-sm font-bold" />
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {SUGGESTED_PACK_PRICES.map((sp) => (
+                    <button
+                      key={sp.label}
+                      type="button"
+                      onClick={() => setPrice(sp.price)}
+                      className={`px-2 py-0.5 rounded border text-[10px] font-extrabold cursor-pointer ${
+                        price === sp.price
+                          ? 'bg-[#111315] text-[#F9C80E] border-[#111315]'
+                          : 'bg-[#FAF8F2] border-[#111315]/25 hover:border-[#111315]'
+                      }`}
+                    >
+                      {sp.label}: {sp.price}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-extrabold uppercase mb-1">Qtd. Figurinhas por Pacote</label>

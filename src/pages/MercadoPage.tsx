@@ -22,7 +22,7 @@ import { StickerCard } from '../components/StickerCard';
 import { ClubCrest } from '../components/ClubVisuals';
 import { PackOpeningModal, type DrawnStickerResult } from '../components/PackOpeningModal';
 import { PromoRedeemModal } from '../components/PromoRedeemModal';
-import { RARITY_META, STICKER_CATEGORIES, type PackType, type Rarity } from '../types';
+import { RARITY_META, STICKER_CATEGORIES, SUGGESTED_STICKER_PRICES, type PackType, type Rarity } from '../types';
 
 type TabKey = 'loja' | 'inventario' | 'mercado' | 'trocas';
 
@@ -883,7 +883,7 @@ export const MercadoPage: React.FC = () => {
                   {pagedDuplicates.map((dup) => {
                     const st = dup.sticker;
                     const quickVal = quickSellValues[st.rarity] ?? 20;
-                    const suggestedPrice = Math.round(quickVal * 1.6);
+                    const suggestedPrice = SUGGESTED_STICKER_PRICES[st.rarity as Rarity] ?? 150;
                     return (
                       <div
                         key={dup.id}
@@ -899,6 +899,9 @@ export const MercadoPage: React.FC = () => {
                             <p className="font-bold text-xs truncate">{st.name}</p>
                             <p className="text-[10px] font-extrabold text-[#0E7C3A]">
                               {RARITY_META[st.rarity as Rarity]?.label} • {dup.availableDuplicates} repetida(s)
+                            </p>
+                            <p className="text-[10px] font-bold text-[#111315]/60">
+                              Preço sugerido: {suggestedPrice} {currency}
                             </p>
                           </div>
                         </div>

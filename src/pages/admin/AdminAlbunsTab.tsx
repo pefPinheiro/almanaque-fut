@@ -71,6 +71,7 @@ export const AdminAlbunsTab: React.FC = () => {
   const [creatorMode, setCreatorMode] = useState<'SINGLE' | 'COMPOSITE'>('SINGLE');
   const [editingStickerId, setEditingStickerId] = useState<string | null>(null);
   const [stAlbumId, setStAlbumId] = useState('');
+  const [stPageId, setStPageId] = useState('');
   const [stNumber, setStNumber] = useState(1);
   const [stName, setStName] = useState('');
   const [stCategory, setStCategory] = useState('Jogador');
@@ -104,6 +105,7 @@ export const AdminAlbunsTab: React.FC = () => {
       setCompAlbumId(list[0].id);
       if (list[0].pages?.[0]) {
         setSelectedPageId(list[0].pages[0].id);
+        setStPageId(list[0].pages[0].id);
         setCompPageId(list[0].pages[0].id);
       }
     }
@@ -168,16 +170,34 @@ export const AdminAlbunsTab: React.FC = () => {
     return (allNums.length ? Math.max(...allNums) : 0) + 1;
   };
 
+  // Calculate starting number for the active page based on earlier pages
+  const pageSlotOffset = useMemo(() => {
+    if (!selectedAlbum || !selectedPage) return 0;
+    let count = 0;
+    for (const p of selectedAlbum.pages || []) {
+      if (p.pageNumber < selectedPage.pageNumber) {
+        count += (p.slots || []).length;
+      }
+    }
+    return count;
+  }, [selectedAlbum, selectedPage]);
+
+  const renumberSlotsSequentially = (list: AlbumSlotConfig[]): AlbumSlotConfig[] => {
+    return list.map((sl, idx) => ({
+      ...sl,
+      stickerNumber: pageSlotOffset + idx + 1,
+    }));
+  };
+
   // =====================================
   // FREEFORM CANVAS DRAG & SLOT CONTROLS
   // =====================================
   const addSingleSlot = (orientation: StickerOrientation) => {
-    const num = nextAvailableSlotNumber();
-    const id = `slot-${Date.now().toString(36)}-${num}`;
+    const id = `slot-${Date.now().toString(36)}-${draftSlots.length + 1}`;
     const offset = (draftSlots.length % 5) * 15;
     const newSlot: AlbumSlotConfig = {
       id,
-      stickerNumber: num,
+      stickerNumber: pageSlotOffset + draftSlots.length + 1,
       x: Math.min(84, 18 + offset),
       y: draftSlots.length >= 4 ? 72 : 34,
       orientation,
@@ -186,12 +206,12 @@ export const AdminAlbunsTab: React.FC = () => {
       compositeGroup: null,
       compositeIndex: null,
     };
-    setDraftSlots((prev) => [...prev, newSlot]);
+    setDraftSlots((prev) => renumberSlotsSequentially([...prev, newSlot]));
     setSelectedSlotId(id);
   };
 
   const addCompositeGroupSlots = (layout: CompositeType) => {
-    const startNum = nextAvailableSlotNumber();
+    const startNum = pageSlotOffset + draftSlots.length + 1;
     const groupCode = `quadro-${Date.now().toString(36)}`;
     const count = layout === 'QUAD_2X2' ? 4 : 2;
     const orientation: StickerOrientation = layout === 'QUAD_2X2' ? 'LANDSCAPE' : 'PORTRAIT';
@@ -225,9 +245,9 @@ export const AdminAlbunsTab: React.FC = () => {
       compositeIndex: idx + 1,
     }));
 
-    setDraftSlots((prev) => [...prev, ...created]);
+    setDraftSlots((prev) => renumberSlotsSequentially([...prev, ...created]));
     setSelectedSlotId(created[0].id);
-    notify(`Quadro composto (${count} cartas #${startNum}..#${startNum + count - 1}) adicionado! Arraste e clique em Salvar Diagramação.`, 'info');
+    notify(`Quadro composto (${count} cartas #${startNum}..#${startNum + count - 1}) adicionado em ordem! Salve a diagramação.`, 'info');
   };
 
   const autoArrangeGrid = () => {
@@ -307,17 +327,19 @@ export const AdminAlbunsTab: React.FC = () => {
 
   const deleteSelectedSlot = () => {
     if (!selectedSlotId) return;
-    setDraftSlots((prev) => prev.filter((s) => s.id !== selectedSlotId));
+    setDraftSlots((prev) => renumberSlotsSequentially(prev.filter((s) => s.id !== selectedSlotId)));
     setSelectedSlotId(null);
-    notify('Espaço removido da prévia. Clique em "Salvar Diagramação" para confirmar.', 'info');
+    notify('Espaço removido e numeração reajustada! Clique em "Salvar Diagramação" para confirmar.', 'info');
   };
 
   const deleteSelectedGroup = () => {
     const target = draftSlots.find((s) => s.id === selectedSlotId);
     if (!target?.compositeGroup) return;
-    setDraftSlots((prev) => prev.filter((s) => s.compositeGroup !== target.compositeGroup));
+    setDraftSlots((prev) =>
+      renumberSlotsSequentially(prev.filter((s) => s.compositeGroup !== target.compositeGroup))
+    );
     setSelectedSlotId(null);
-    notify('Quadro composto inteiro removido. Clique em "Salvar Diagramação" para confirmar.', 'info');
+    notify('Quadro composto removido e numeração reajustada! Clique em "Salvar Diagramação" para confirmar.', 'info');
   };
 
   const handleDuplicatePage = async (pageId: string) => {
@@ -629,14 +651,24 @@ export const AdminAlbunsTab: React.FC = () => {
 
   const targetAlbumSlots = useMemo(() => {
     if (!targetAlbumForSticker) return [];
-    const list: Array<{ pageNumber: number; pageTitle: string; slot: AlbumSlotConfig }> = [];
+    const list: Array<{ pageId: string; pageNumber: number; pageTitle: string; slot: AlbumSlotConfig }> = [];
     for (const p of targetAlbumForSticker.pages || []) {
       for (const sl of p.slots || []) {
-        list.push({ pageNumber: p.pageNumber, pageTitle: p.title, slot: sl });
+        list.push({ pageId: p.id, pageNumber: p.pageNumber, pageTitle: p.title, slot: sl });
       }
     }
     return list.sort((a, b) => a.slot.stickerNumber - b.slot.stickerNumber);
   }, [targetAlbumForSticker]);
+
+  const targetPagesForSticker = targetAlbumForSticker?.pages || [];
+  const effectiveStPage =
+    targetPagesForSticker.find((p: any) => p.id === stPageId) || targetPagesForSticker[0] || null;
+  const pageSlotsForSticker = useMemo(() => {
+    if (!effectiveStPage) return [];
+    return [...((effectiveStPage.slots || []) as AlbumSlotConfig[])].sort(
+      (a, b) => a.stickerNumber - b.stickerNumber
+    );
+  }, [effectiveStPage]);
 
   return (
     <div className="space-y-6">
@@ -1199,12 +1231,24 @@ export const AdminAlbunsTab: React.FC = () => {
           {creatorMode === 'SINGLE' ? (
             <div className="grid lg:grid-cols-12 gap-6 items-center bg-[#FAF8F2] p-4 sm:p-5 rounded-2xl border-2 border-[#111315]/20">
               <form onSubmit={handleSaveSticker} className="lg:col-span-8 space-y-3">
-                <div className="grid sm:grid-cols-6 gap-3">
-                  <div className="sm:col-span-2">
+                <div className="grid sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-4">
                     <label className="block text-xs font-extrabold uppercase mb-1">1. Álbum Associado</label>
                     <select
                       value={stAlbumId}
-                      onChange={(e) => setStAlbumId(e.target.value)}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setStAlbumId(nextId);
+                        const nextAlb = albums.find((a) => a.id === nextId);
+                        const firstPg = nextAlb?.pages?.[0];
+                        setStPageId(firstPg?.id || '');
+                        const firstSlot = firstPg?.slots?.[0];
+                        if (firstSlot) {
+                          setStNumber(firstSlot.stickerNumber);
+                          setStOrientation(firstSlot.orientation);
+                          setStUseCrop(Boolean(firstSlot.compositeLayout && firstSlot.compositeLayout !== 'SINGLE'));
+                        }
+                      }}
                       className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs font-extrabold"
                     >
                       {albums.map((a) => (
@@ -1214,29 +1258,58 @@ export const AdminAlbunsTab: React.FC = () => {
                       ))}
                     </select>
                   </div>
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-extrabold uppercase mb-1">2. Página do Álbum</label>
+                    <select
+                      value={effectiveStPage?.id || ''}
+                      onChange={(e) => {
+                        const pgId = e.target.value;
+                        setStPageId(pgId);
+                        const pg = targetPagesForSticker.find((p: any) => p.id === pgId);
+                        const firstSlot = pg?.slots?.[0];
+                        if (firstSlot) {
+                          setStNumber(firstSlot.stickerNumber);
+                          setStOrientation(firstSlot.orientation);
+                          setStUseCrop(Boolean(firstSlot.compositeLayout && firstSlot.compositeLayout !== 'SINGLE'));
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs font-extrabold"
+                    >
+                      {targetPagesForSticker.length === 0 && <option value="">Sem páginas</option>}
+                      {targetPagesForSticker.map((p: any) => (
+                        <option key={p.id} value={p.id}>
+                          Pág. {p.pageNumber} — {p.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="sm:col-span-3">
                     <label className="block text-xs font-extrabold uppercase mb-1">
-                      2. Local no Álbum (Define Formato & Número)
+                      3. Espaço / Número
                     </label>
                     <select
-                      value={matchedSlotInfo ? String(stNumber) : '__manual__'}
+                      value={
+                        pageSlotsForSticker.some((sl) => sl.stickerNumber === stNumber)
+                          ? String(stNumber)
+                          : '__manual__'
+                      }
                       onChange={(e) => {
                         if (e.target.value === '__manual__') return;
                         const num = Number(e.target.value);
                         setStNumber(num);
-                        const found = targetAlbumSlots.find((x) => Number(x.slot.stickerNumber) === num);
+                        const found = pageSlotsForSticker.find((x) => Number(x.stickerNumber) === num);
                         if (found) {
-                          setStOrientation(found.slot.orientation);
+                          setStOrientation(found.orientation);
                           const isComp = Boolean(
-                            found.slot.compositeLayout && found.slot.compositeLayout !== 'SINGLE'
+                            found.compositeLayout && found.compositeLayout !== 'SINGLE'
                           );
                           setStUseCrop(isComp);
                         }
                       }}
                       className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs font-extrabold"
                     >
-                      <option value="__manual__">Selecionar espaço do álbum...</option>
-                      {targetAlbumSlots.map(({ pageNumber, slot }) => {
+                      <option value="__manual__">Selecionar número...</option>
+                      {pageSlotsForSticker.map((slot) => {
                         const fmt =
                           slot.compositeLayout === 'QUAD_2X2'
                             ? `4 Partes 2×2 • Parte ${slot.compositeIndex || 1}/4`
@@ -1252,7 +1325,7 @@ export const AdminAlbunsTab: React.FC = () => {
                         );
                         return (
                           <option key={slot.id} value={slot.stickerNumber}>
-                            Pág. {pageNumber} • #{String(slot.stickerNumber).padStart(2, '0')} — {fmt}{' '}
+                            #{String(slot.stickerNumber).padStart(2, '0')} — {fmt}{' '}
                             {existing ? `[Ocupado: ${existing.name}]` : '[Livre]'}
                           </option>
                         );
@@ -1267,7 +1340,7 @@ export const AdminAlbunsTab: React.FC = () => {
                       min={1}
                       value={stNumber}
                       onChange={(e) => setStNumber(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-sm font-extrabold text-center"
+                      className="w-full px-2 py-2 rounded-xl border-2 border-[#111315] bg-white text-sm font-extrabold text-center"
                     />
                   </div>
                 </div>

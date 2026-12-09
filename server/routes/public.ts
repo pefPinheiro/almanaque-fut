@@ -56,7 +56,6 @@ router.get('/home', async (req, res) => {
         orderBy: { sortOrder: 'asc' },
         include: {
           _count: { select: { stickers: true } },
-          stickers: { take: 4, orderBy: { number: 'asc' } },
         },
       }),
     ]);
@@ -80,8 +79,9 @@ router.get('/home', async (req, res) => {
       : [];
 
     let userSummary = null;
+    let ownedStickers: any[] = [];
     if (req.user) {
-      const [userStickers, totalStickers, userPacks, pendingBets] = await Promise.all([
+      const [userStickers, totalStickers, userPacks, pendingBets, ownedShowcase] = await Promise.all([
         prisma.userSticker.count({ where: { userId: req.user.id, quantity: { gt: 0 } } }),
         prisma.sticker.count({ where: { album: { active: true } } }),
         prisma.userPack.aggregate({
@@ -89,7 +89,19 @@ router.get('/home', async (req, res) => {
           _sum: { quantity: true },
         }),
         prisma.bet.count({ where: { userId: req.user.id, status: 'PENDING' } }),
+        prisma.userSticker.findMany({
+          where: { userId: req.user.id, quantity: { gt: 0 } },
+          include: { sticker: true },
+          orderBy: { obtainedAt: 'desc' },
+          take: 4,
+        }),
       ]);
+
+      ownedStickers = ownedShowcase.map((u) => ({
+        ...u.sticker,
+        owned: true,
+        quantity: u.quantity,
+      }));
 
       userSummary = {
         coins: req.user.coins,
@@ -107,6 +119,7 @@ router.get('/home', async (req, res) => {
       activeRound,
       topRanking,
       albums,
+      ownedStickers,
       userSummary,
     });
   } catch (err) {
@@ -269,90 +282,61 @@ router.get('/rankings/trophy-room', async (req, res) => {
         winner: r.scores[0],
       }));
 
-    // Personal trophies for logged-in user
+    // Personal medals & trophies for logged-in user
     let userTrophies: Array<{
       id: string;
+      kind: 'MEDAL' | 'TROPHY';
+      category: 'Páginas' | 'Lendárias' | 'Palpites' | 'Coleção';
       title: string;
       description: string;
+      progress: number;
+      target: number;
       unlocked: boolean;
       tier: 'GOLD' | 'SILVER' | 'BRONZE' | 'LEGEND';
     }> = [];
 
     if (req.user) {
       const uid = req.user.id;
-      const [wonPicks, completedAlbums, legendaryOwned, acceptedTrades, totalStickersOwned] =
-        await Promise.all([
-          prisma.bet.count({ where: { userId: uid, status: 'WON' } }),
-          prisma.albumRewardClaim.count({ where: { userId: uid } }),
-          prisma.userSticker.count({
-            where: { userId: uid, quantity: { gt: 0 }, sticker: { rarity: 'LEGENDARY' } },
-          }),
-          prisma.tradeOffer.count({
-            where: { status: 'ACCEPTED', OR: [{ proposerId: uid }, { recipientId: uid }] },
-          }),
-          prisma.userSticker.count({ where: { userId: uid, quantity: { gt: 0 } } }),
-        ]);
-
+      const [wonPicks, completedAlbums, legendaryOwned, acceptedTrades, totalStickersOwned, activePages, userPastedStickers] = await Promise.all([
+        prisma.bet.count({ where: { userId: uid, status: 'WON' } }),
+        prisma.albumRewardClaim.count({ where: { userId: uid } }),
+        prisma.userSticker.count({ where: { userId: uid, quantity: { gt: 0 }, sticker: { rarity: 'LEGENDARY' } } }),
+        prisma.tradeOffer.count({ where: { status: 'ACCEPTED', OR: [{ proposerId: uid }, { recipientId: uid }] } }),
+        prisma.userSticker.count({ where: { userId: uid, quantity: { gt: 0 }, pasted: true } }),
+        prisma.albumPage.findMany({ where: { album: { active: true } }, select: { id: true, albumId: true, slotsJson: true } }),
+        prisma.userSticker.findMany({ where: { userId: uid, quantity: { gt: 0 }, pasted: true }, select: { sticker: { select: { albumId: true, number: true } } } }),
+      ]);
+      const pastedByAlbum = new Map<string, Set<number>>();
+      for (const us of userPastedStickers) {
+        const set = pastedByAlbum.get(us.sticker.albumId) || new Set<number>();
+        set.add(us.sticker.number);
+        pastedByAlbum.set(us.sticker.albumId, set);
+      }
+      let completedPagesCount = 0;
+      for (const pg of activePages) {
+        const pgSlots = JSON.parse(pg.slotsJson || '[]') as Array<{ stickerNumber: number }>;
+        if (pgSlots.length === 0) continue;
+        const pastedNums = pastedByAlbum.get(pg.albumId);
+        if (pastedNums && pgSlots.every((sl) => pastedNums.has(Number(sl.stickerNumber)))) completedPagesCount += 1;
+      }
       const isPodium = topCompScores.slice(0, 3).some((s) => s.user.id === uid);
       const isRoundKing = roundChampions.some((rc) => rc.winner.user.id === uid);
-
       userTrophies = [
-        {
-          id: 'first-win',
-          title: 'Olheiro de Ouro',
-          description: 'Acertou pelo menos 1 palpite recreativo.',
-          unlocked: wonPicks >= 1,
-          tier: 'BRONZE',
-        },
-        {
-          id: 'hat-trick',
-          title: 'Artilheiro dos Palpites',
-          description: 'Acumulou 3 ou mais acertos em partidas.',
-          unlocked: wonPicks >= 3,
-          tier: 'SILVER',
-        },
-        {
-          id: 'podium',
-          title: 'PÃ³dio da Temporada',
-          description: 'AlcanÃ§ou o Top 3 do Ranking da CompetiÃ§Ã£o.',
-          unlocked: isPodium,
-          tier: 'GOLD',
-        },
-        {
-          id: 'round-king',
-          title: 'Mito da Rodada',
-          description: 'Terminou em 1Âº lugar em uma rodada encerrada.',
-          unlocked: isRoundKing,
-          tier: 'GOLD',
-        },
-        {
-          id: 'collector-10',
-          title: 'GuardiÃ£o do Almanaque',
-          description: 'Colecionou 10 ou mais figurinhas Ãºnicas.',
-          unlocked: totalStickersOwned >= 10,
-          tier: 'SILVER',
-        },
-        {
-          id: 'legend-owner',
-          title: 'CaÃ§ador de Lendas',
-          description: 'Conquistou pelo menos 1 figurinha LendÃ¡ria.',
-          unlocked: legendaryOwned >= 1,
-          tier: 'LEGEND',
-        },
-        {
-          id: 'album-100',
-          title: 'Ãlbum 100% Completo',
-          description: 'Fechou um Ã¡lbum inteiro e resgatou a recompensa.',
-          unlocked: completedAlbums >= 1,
-          tier: 'GOLD',
-        },
-        {
-          id: 'trader',
-          title: 'Mestre das Trocas',
-          description: 'Concluiu uma troca direta P2P com outro jogador.',
-          unlocked: acceptedTrades >= 1,
-          tier: 'BRONZE',
-        },
+        { id: 'page-1', kind: 'MEDAL', category: 'Páginas', title: 'Primeira Página Fechada', description: 'Complete e cole todas as figurinhas de 1 página do álbum.', progress: completedPagesCount, target: 1, unlocked: completedPagesCount >= 1, tier: 'BRONZE' },
+        { id: 'page-3', kind: 'MEDAL', category: 'Páginas', title: 'Colecionador de Páginas', description: 'Complete 3 páginas inteiras de álbuns.', progress: completedPagesCount, target: 3, unlocked: completedPagesCount >= 3, tier: 'SILVER' },
+        { id: 'page-5', kind: 'TROPHY', category: 'Páginas', title: 'Mestre das Páginas', description: 'Complete 5 páginas inteiras com figurinhas coladas.', progress: completedPagesCount, target: 5, unlocked: completedPagesCount >= 5, tier: 'GOLD' },
+        { id: 'album-master', kind: 'TROPHY', category: 'Páginas', title: 'Troféu Álbum 100%', description: 'Completou 100% de um álbum oficial e resgatou o prêmio.', progress: completedAlbums, target: 1, unlocked: completedAlbums >= 1, tier: 'LEGEND' },
+        { id: 'legendary-1', kind: 'MEDAL', category: 'Lendárias', title: 'Brilho Lendário', description: 'Conquiste sua 1ª figurinha de raridade Lendária.', progress: legendaryOwned, target: 1, unlocked: legendaryOwned >= 1, tier: 'SILVER' },
+        { id: 'legendary-3', kind: 'MEDAL', category: 'Lendárias', title: 'Caçador de Lendas', description: 'Reúna 3 figurinhas Lendárias na sua coleção.', progress: legendaryOwned, target: 3, unlocked: legendaryOwned >= 3, tier: 'GOLD' },
+        { id: 'legendary-5', kind: 'TROPHY', category: 'Lendárias', title: 'Panteão das Lendas', description: 'Alcance 5 ou mais figurinhas Lendárias exclusivas.', progress: legendaryOwned, target: 5, unlocked: legendaryOwned >= 5, tier: 'LEGEND' },
+        { id: 'pick-1', kind: 'MEDAL', category: 'Palpites', title: 'Primeiro Acerto', description: 'Acerte seu 1º palpite recreativo.', progress: wonPicks, target: 1, unlocked: wonPicks >= 1, tier: 'BRONZE' },
+        { id: 'pick-3', kind: 'MEDAL', category: 'Palpites', title: 'Pé Quente', description: 'Acerte 3 ou mais palpites em partidas.', progress: wonPicks, target: 3, unlocked: wonPicks >= 3, tier: 'SILVER' },
+        { id: 'pick-10', kind: 'MEDAL', category: 'Palpites', title: 'Olheiro Tático', description: 'Chegue a 10 acertos corretos na temporada.', progress: wonPicks, target: 10, unlocked: wonPicks >= 10, tier: 'GOLD' },
+        { id: 'pick-25', kind: 'TROPHY', category: 'Palpites', title: 'Oráculo do Brasileirão', description: 'Marca histórica de 25 palpites corretos.', progress: wonPicks, target: 25, unlocked: wonPicks >= 25, tier: 'LEGEND' },
+        { id: 'round-king', kind: 'TROPHY', category: 'Palpites', title: 'Rei da Rodada', description: 'Terminou uma rodada encerrada em 1º lugar.', progress: isRoundKing ? 1 : 0, target: 1, unlocked: isRoundKing, tier: 'GOLD' },
+        { id: 'podium', kind: 'TROPHY', category: 'Palpites', title: 'Troféu Pódio Geral', description: 'Chegou ao Top 3 do Ranking da Competição.', progress: isPodium ? 1 : 0, target: 1, unlocked: isPodium, tier: 'LEGEND' },
+        { id: 'trader', kind: 'MEDAL', category: 'Coleção', title: 'Negociador Nato', description: 'Concluiu 1 ou mais trocas com outros colecionadores.', progress: acceptedTrades, target: 1, unlocked: acceptedTrades >= 1, tier: 'SILVER' },
+        { id: 'collector-20', kind: 'MEDAL', category: 'Coleção', title: 'Álbum Recheado', description: 'Cole 20 figurinhas únicas nos seus álbuns.', progress: totalStickersOwned, target: 20, unlocked: totalStickersOwned >= 20, tier: 'GOLD' },
       ];
     }
 

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Store, Sparkles, Clock, Tag, XCircle, PlusCircle, PackageCheck } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp } from '../../context/AppContext';
-import { RARITY_META, type Rarity } from '../../types';
+import { RARITY_META, SUGGESTED_STICKER_PRICES, type Rarity } from '../../types';
 
 function formatTimeRemaining(expiresAt?: string | null): string {
   if (!expiresAt) return 'Sem expiração';
@@ -66,9 +66,16 @@ export const AdminMercadoTab: React.FC = () => {
 
   useEffect(() => {
     if (filteredStickers.length > 0 && !filteredStickers.some((s) => s.id === stickerId)) {
-      setStickerId(filteredStickers[0].id);
+      const first = filteredStickers[0];
+      setStickerId(first.id);
+      setPrice(SUGGESTED_STICKER_PRICES[first.rarity as Rarity] ?? 150);
     }
   }, [filteredStickers, stickerId]);
+
+  const selectedStickerObj = stickers.find((s) => s.id === stickerId);
+  const suggestedStickerPrice = selectedStickerObj
+    ? SUGGESTED_STICKER_PRICES[selectedStickerObj.rarity as Rarity] ?? 150
+    : 150;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,7 +168,14 @@ export const AdminMercadoTab: React.FC = () => {
               <select
                 required
                 value={stickerId}
-                onChange={(e) => setStickerId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setStickerId(id);
+                  const st = stickers.find((s) => s.id === id);
+                  if (st) {
+                    setPrice(SUGGESTED_STICKER_PRICES[st.rarity as Rarity] ?? 150);
+                  }
+                }}
                 className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-xs font-extrabold"
               >
                 {filteredStickers.map((s) => (
@@ -175,7 +189,16 @@ export const AdminMercadoTab: React.FC = () => {
 
           <div className="grid sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-extrabold uppercase mb-1">Valor ({currency})</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-extrabold uppercase">Valor ({currency})</label>
+                <button
+                  type="button"
+                  onClick={() => setPrice(suggestedStickerPrice)}
+                  className="text-[10px] font-extrabold text-[#0E7C3A] hover:underline cursor-pointer"
+                >
+                  Sugerido: {suggestedStickerPrice}
+                </button>
+              </div>
               <input
                 required
                 type="number"

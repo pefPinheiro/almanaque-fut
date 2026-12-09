@@ -339,16 +339,16 @@ export const HomePage: React.FC = () => {
         </section>
       </div>
 
-      {/* Collectible Stickers 3D Showcase */}
-      {albums.length > 0 && (
+      {/* Collectible Stickers 3D Showcase — ONLY stickers the user actually owns */}
+      {user && (
         <section className="comic-card p-5 sm:p-7 bg-gradient-to-br from-white via-[#FAF8F2] to-[#F3EFE1]">
           <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
             <div>
               <span className="text-xs font-extrabold uppercase tracking-widest text-[#0E7C3A]">
-                Efeitos 3D Exclusivos • Passe o Mouse nas Cartas!
+                Suas Figurinhas Conquistadas
               </span>
               <h2 className="font-display text-3xl tracking-wide mt-0.5">
-                FIGURINHAS & ÁLBUNS COLECIONÁVEIS
+                DESTAQUES DA SUA COLEÇÃO
               </h2>
             </div>
             <Link
@@ -360,13 +360,27 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-            {albums[0]?.stickers?.slice(0, 4).map((st: any) => (
-              <Link key={st.id} to="/albuns">
-                <StickerCard sticker={st} size="md" showQuantityBadge={false} />
+          {data?.ownedStickers && data.ownedStickers.length > 0 ? (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+              {data.ownedStickers.slice(0, 4).map((st: any) => (
+                <Link key={st.id} to="/albuns">
+                  <StickerCard sticker={st} size="md" showQuantityBadge={false} />
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="p-6 rounded-xl bg-white border-2 border-dashed border-[#111315]/25 text-center space-y-2">
+              <p className="font-bold text-sm text-[#111315]/75">
+                Você ainda não possui figurinhas na sua coleção.
+              </p>
+              <Link
+                to="/mercado"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F9C80E] border-2 border-[#111315] text-xs font-extrabold text-[#111315]"
+              >
+                Abrir Pacotes ou Visitar o Mercado <ArrowRight className="w-3.5 h-3.5" />
               </Link>
-            ))}
-          </div>
+            </div>
+          )}
         </section>
       )}
 

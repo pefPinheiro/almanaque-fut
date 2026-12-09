@@ -20,12 +20,14 @@ import {
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { StickerCard } from '../components/StickerCard';
+import { CompositeSticker3DCard } from '../components/CompositeSticker3DCard';
 import { AlbumBookViewer } from '../components/AlbumBookViewer';
 import {
   RARITY_META,
   type AlbumPage,
   type AlbumSlotConfig,
   type AlbumSummary,
+  type CompositeType,
   type Rarity,
   type Sticker,
 } from '../types';
@@ -78,14 +80,20 @@ export const AlbunsPage: React.FC = () => {
     }
   };
 
-  const loadAlbumDetail = async (id: string) => {
+  const loadAlbumDetail = async (id: string, preservePage = false) => {
     if (!id) return;
     try {
       const data = await api<{ album: AlbumSummary; pages: AlbumPage[]; slots: Sticker[] }>(`/api/albums/${id}`);
       setActiveAlbum(data.album);
       setPages(data.pages || []);
       setSlots(data.slots || []);
-      setActivePageIndex(0);
+      if (!preservePage) {
+        setActivePageIndex(0);
+      } else {
+        setActivePageIndex((prev) =>
+          Math.min(prev, Math.max(0, (data.pages?.length || 1) - 1))
+        );
+      }
     } catch (err: any) {
       notify(err.message || 'Erro ao abrir álbum.', 'error');
     }
@@ -111,7 +119,7 @@ export const AlbunsPage: React.FC = () => {
       updateCoins(res.coins);
       confetti({ particleCount: 120, spread: 90, origin: { y: 0.55 } });
       notify(`Parabéns! Você resgatou +${res.rewardCoins} ${config?.currencySymbol || 'FUT'}!`);
-      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id)]);
+      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id, true)]);
     } catch (err: any) {
       notify(err.message || 'Erro ao resgatar recompensa.', 'error');
     } finally {
@@ -136,7 +144,7 @@ export const AlbunsPage: React.FC = () => {
           ? `Figurinha #${String(sticker.number).padStart(2, '0')} colada! Álbum 100% completo!`
           : `Figurinha #${String(sticker.number).padStart(2, '0')} colada no álbum!`
       );
-      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id)]);
+      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id, true)]);
     } catch (err: any) {
       notify(err.message || 'Erro ao colar figurinha.', 'error');
     } finally {
@@ -157,7 +165,7 @@ export const AlbunsPage: React.FC = () => {
       );
       confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
       notify(`${res.pastedNow} figurinha(s) colada(s) no álbum!`);
-      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id)]);
+      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id, true)]);
     } catch (err: any) {
       notify(err.message || 'Erro ao colar figurinhas.', 'error');
     } finally {
@@ -1036,38 +1044,12 @@ export const AlbunsPage: React.FC = () => {
               <div className="grid md:grid-cols-12 gap-7 items-center">
                 <div className="md:col-span-6 flex flex-col items-center justify-center py-4 gap-3">
                   {showFullComposite ? (
-                    <div className="w-full max-w-[340px] rounded-2xl border-3 border-[#F9C80E] bg-[#111315] p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.35)]">
-                      {isSingleSourceCrop ? (
-                        <img
-                          src={compositeParts[0].imageUrl}
-                          alt={cleanBaseTitle}
-                          className="w-full h-auto rounded-xl object-cover block"
-                        />
-                      ) : (
-                        <div
-                          className={`grid ${
-                            isVertComposite ? 'grid-cols-1 max-w-[230px] mx-auto' : 'grid-cols-2'
-                          } gap-0 rounded-xl overflow-hidden`}
-                        >
-                          {compositeParts.map((part) => (
-                            <img
-                              key={part.id}
-                              src={part.imageUrl}
-                              alt={part.name}
-                              className="w-full h-full object-cover block"
-                            />
-                          ))}
-                        </div>
-                      )}
-                      <div className="px-2 pt-2 pb-1 flex items-center justify-between text-white">
-                        <span className="font-display text-sm tracking-wide truncate">
-                          {cleanBaseTitle}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-[#F9C80E] text-[#111315] text-[10px] font-extrabold">
-                          Quadro Completo ({compositeParts.length}/{compositeParts.length})
-                        </span>
-                      </div>
-                    </div>
+                    <CompositeSticker3DCard
+                      title={cleanBaseTitle}
+                      parts={compositeParts}
+                      rarity={inspecting.rarity}
+                      compositeType={resolvedLayout as CompositeType}
+                    />
                   ) : (
                     <StickerCard sticker={inspecting} size="lg" showQuantityBadge={false} />
                   )}
