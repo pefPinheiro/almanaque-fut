@@ -15,6 +15,9 @@ import {
   CheckCircle2,
   Copy,
   X,
+  ChevronLeft,
+  ChevronRight,
+  List,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp } from '../../context/AppContext';
@@ -63,6 +66,7 @@ export const AdminAlbunsTab: React.FC = () => {
   const [draftSlots, setDraftSlots] = useState<AlbumSlotConfig[]>([]);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [savingLayout, setSavingLayout] = useState(false);
+  const [showAllPagesList, setShowAllPagesList] = useState(false);
   const [stickerListPage, setStickerListPage] = useState(1);
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ slotId: string; group?: string | null; startX: number; startY: number; origPositions: Record<string, { x: number; y: number }> } | null>(null);
@@ -812,64 +816,146 @@ export const AdminAlbunsTab: React.FC = () => {
             </div>
           </div>
 
-          {/* Page Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
-            {pages.map((p: any) => (
-              <div
-                key={p.id}
-                onClick={() => setSelectedPageId(p.id)}
-                className={`px-3 py-1.5 rounded-xl border-2 cursor-pointer flex items-center gap-2 transition ${
-                  selectedPage?.id === p.id
-                    ? 'bg-[#111315] text-[#F9C80E] border-[#111315] shadow-[2px_2px_0px_#0E7C3A]'
-                    : 'bg-[#FAF8F2] border-[#111315]/20 hover:border-[#111315]'
-                }`}
-              >
-                <span className="w-3.5 h-3.5 rounded-full border border-white/50 shrink-0" style={{ backgroundColor: p.bgColor }} />
-                <span className="text-xs font-extrabold">
-                  Pág. {p.pageNumber}: {p.title} ({p.slots?.length || 0} espaços)
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setEditingPageId(p.id);
-                    setPgNumber(p.pageNumber);
-                    setPgTitle(p.title);
-                    setPgSubtitle(p.subtitle);
-                    setPgBgImage(p.bgImageUrl);
-                    setPgBgColor(p.bgColor);
-                    setPgBgOpacity(p.bgOpacity);
-                    setPgTheme(p.themeStyle);
-                  }}
-                  className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
-                  title="Editar fundo e título da página"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDuplicatePage(p.id);
-                  }}
-                  className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
-                  title="Copiar / Duplicar página mantendo padrão"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeletePage(p.id);
-                  }}
-                  className="p-0.5 rounded text-red-400 hover:bg-red-500/20 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+          {/* Compact Page Selector & Actions Bar */}
+          {pages.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 p-3 rounded-xl bg-[#FAF8F2] border-2 border-[#111315]/15">
+                <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    disabled={!selectedPage || pages.findIndex((p: any) => p.id === selectedPage.id) <= 0}
+                    onClick={() => {
+                      const idx = pages.findIndex((p: any) => p.id === selectedPage?.id);
+                      if (idx > 0) setSelectedPageId(pages[idx - 1].id);
+                    }}
+                    className="p-2 rounded-xl border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer shrink-0 transition"
+                    title="Página anterior"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  <div className="relative flex items-center flex-1 min-w-0 max-w-lg">
+                    {selectedPage && (
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-[#111315]/40 shrink-0 absolute left-3 pointer-events-none"
+                        style={{ backgroundColor: selectedPage.bgColor }}
+                      />
+                    )}
+                    <select
+                      value={selectedPage?.id || ''}
+                      onChange={(e) => setSelectedPageId(e.target.value)}
+                      aria-label="Selecionar página para diagramar"
+                      className="w-full pl-8 pr-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs sm:text-sm font-extrabold text-[#111315] cursor-pointer truncate focus:outline-none focus:ring-2 focus:ring-[#0E7C3A]"
+                    >
+                      {pages.map((p: any) => (
+                        <option key={p.id} value={p.id}>
+                          Pág. {p.pageNumber}: {p.title} ({p.slots?.length || 0} espaços)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!selectedPage || pages.findIndex((p: any) => p.id === selectedPage.id) >= pages.length - 1}
+                    onClick={() => {
+                      const idx = pages.findIndex((p: any) => p.id === selectedPage?.id);
+                      if (idx >= 0 && idx < pages.length - 1) setSelectedPageId(pages[idx + 1].id);
+                    }}
+                    className="p-2 rounded-xl border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer shrink-0 transition"
+                    title="Próxima página"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+
+                  <span className="text-xs font-extrabold text-[#111315]/70 px-1.5 shrink-0 tabular-nums">
+                    {(pages.findIndex((p: any) => p.id === selectedPage?.id) + 1) || 1} / {pages.length}
+                  </span>
+                </div>
+
+                {selectedPage && (
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPageId(selectedPage.id);
+                        setPgNumber(selectedPage.pageNumber);
+                        setPgTitle(selectedPage.title);
+                        setPgSubtitle(selectedPage.subtitle);
+                        setPgBgImage(selectedPage.bgImageUrl);
+                        setPgBgColor(selectedPage.bgColor);
+                        setPgBgOpacity(selectedPage.bgOpacity);
+                        setPgTheme(selectedPage.themeStyle);
+                      }}
+                      className="px-3 py-1.5 rounded-xl border-2 border-[#111315] bg-white hover:bg-[#F9C80E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+                      title="Editar fundo e título da página"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" /> Editar Fundo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicatePage(selectedPage.id)}
+                      className="px-3 py-1.5 rounded-xl border-2 border-[#111315] bg-white hover:bg-[#F9C80E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+                      title="Copiar / Duplicar página mantendo padrão"
+                    >
+                      <Copy className="w-3.5 h-3.5" /> Duplicar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePage(selectedPage.id)}
+                      className="px-3 py-1.5 rounded-xl border-2 border-red-600/40 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+                      title="Excluir esta página"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Excluir
+                    </button>
+                    {pages.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllPagesList((v) => !v)}
+                        className={`px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                          showAllPagesList
+                            ? 'bg-[#111315] text-[#F9C80E] border-[#111315]'
+                            : 'bg-white border-[#111315]/25 hover:border-[#111315]'
+                        }`}
+                        title="Expandir ou recolher lista rápida de páginas"
+                      >
+                        <List className="w-3.5 h-3.5" /> {showAllPagesList ? 'Ocultar Lista' : `Ver Todas (${pages.length})`}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
+
+              {showAllPagesList && (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto p-2.5 rounded-xl border-2 border-[#111315]/15 bg-[#FAF8F2]">
+                  {pages.map((p: any) => (
+                    <div
+                      key={p.id}
+                      onClick={() => {
+                        setSelectedPageId(p.id);
+                        setShowAllPagesList(false);
+                      }}
+                      className={`px-3 py-2 rounded-xl border-2 cursor-pointer flex items-center justify-between gap-2 transition ${
+                        selectedPage?.id === p.id
+                          ? 'bg-[#111315] text-[#F9C80E] border-[#111315]'
+                          : 'bg-white border-[#111315]/15 hover:border-[#111315]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-3 h-3 rounded-full border border-[#111315]/30 shrink-0" style={{ backgroundColor: p.bgColor }} />
+                        <span className="text-xs font-extrabold truncate">
+                          Pág. {p.pageNumber}: {p.title}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold opacity-70 shrink-0">
+                        {p.slots?.length || 0} esp.
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Interactive Page Canvas Toolbar */}
           {selectedPage && (
@@ -1169,7 +1255,7 @@ export const AdminAlbunsTab: React.FC = () => {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <ImageUploaderField label="Imagem de Fundo da Página" value={pgBgImage} onChange={setPgBgImage} />
+              <ImageUploaderField label="Imagem de Fundo da Página" value={pgBgImage} onChange={setPgBgImage} enableGallery />
             </div>
             <div className="flex items-end gap-2">
               <label className="flex-1 text-[10px] font-extrabold uppercase">

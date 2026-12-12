@@ -44334,6 +44334,44 @@ async function persistUploadedImage(file) {
   }
   return `${supabaseUrl}/storage/v1/object/public/${bucket}/${fileName}`;
 }
+var IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|svg)$/i;
+async function listUploadedImages() {
+  if (!hasSupabaseStorage()) {
+    try {
+      if (!import_fs.default.existsSync(uploadDir)) return [];
+      const entries = import_fs.default.readdirSync(uploadDir, { withFileTypes: true });
+      return entries.filter((e) => e.isFile() && IMAGE_EXT_RE.test(e.name)).map((e) => ({
+        name: e.name,
+        mtime: import_fs.default.statSync(import_path.default.join(uploadDir, e.name)).mtimeMs
+      })).sort((a, b) => b.mtime - a.mtime).map((e) => `/uploads/${e.name}`);
+    } catch {
+      return [];
+    }
+  }
+  try {
+    const supabaseUrl = process.env.SUPABASE_URL.replace(/\/+$/, "");
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET || "almanaque-uploads";
+    const res = await fetch(`${supabaseUrl}/storage/v1/object/list/${bucket}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        limit: 100,
+        offset: 0,
+        sortBy: { column: "created_at", order: "desc" }
+      })
+    });
+    if (!res.ok) return [];
+    const items = await res.json();
+    return items.filter((item) => item.name && item.id !== null && IMAGE_EXT_RE.test(item.name)).map((item) => `${supabaseUrl}/storage/v1/object/public/${bucket}/${item.name}`);
+  } catch {
+    return [];
+  }
+}
 
 // server/lib/youtube.ts
 function parseYouTubeUrl(rawUrl) {
@@ -44515,6 +44553,38 @@ router10.post("/upload", imageUpload.single("file"), async (req, res) => {
   } catch (err) {
     console.error("Upload error:", err);
     return res.status(500).json({ error: err?.message || "Erro ao salvar imagem." });
+  }
+});
+router10.get("/uploads", async (_req, res) => {
+  try {
+    const [uploadedUrls, pageImages] = await Promise.all([
+      listUploadedImages(),
+      prisma.albumPage.findMany({
+        select: { bgImageUrl: true, title: true },
+        orderBy: { pageNumber: "asc" }
+      })
+    ]);
+    const seen = /* @__PURE__ */ new Set();
+    const images = [];
+    const addImage = (url, label, source) => {
+      const clean = (url || "").trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      images.push({ url: clean, label, source });
+    };
+    for (const p of pageImages) {
+      const fileName = p.bgImageUrl?.split("/").pop() || p.title;
+      addImage(p.bgImageUrl, p.title ? `${p.title} (${fileName})` : fileName, "page");
+    }
+    for (const url of uploadedUrls) {
+      const fileName = url.split("/").pop() || "Upload";
+      addImage(url, fileName, "upload");
+    }
+    addImage("/assets/generated/hero-banner.jpg", "hero-banner.jpg (Padr\xE3o)", "asset");
+    return res.json({ images });
+  } catch (err) {
+    console.error("List uploads error:", err);
+    return res.status(500).json({ error: "Erro ao listar imagens existentes." });
   }
 });
 router10.get("/users", async (_req, res) => {

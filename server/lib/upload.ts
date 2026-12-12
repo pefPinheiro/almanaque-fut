@@ -82,3 +82,52 @@ export async function persistUploadedImage(file: Express.Multer.File): Promise<s
 
   return `${supabaseUrl}/storage/v1/object/public/${bucket}/${fileName}`;
 }
+
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|svg)$/i;
+
+export async function listUploadedImages(): Promise<string[]> {
+  if (!hasSupabaseStorage()) {
+    try {
+      if (!fs.existsSync(uploadDir)) return [];
+      const entries = fs.readdirSync(uploadDir, { withFileTypes: true });
+      return entries
+        .filter((e) => e.isFile() && IMAGE_EXT_RE.test(e.name))
+        .map((e) => ({
+          name: e.name,
+          mtime: fs.statSync(path.join(uploadDir, e.name)).mtimeMs,
+        }))
+        .sort((a, b) => b.mtime - a.mtime)
+        .map((e) => `/uploads/${e.name}`);
+    } catch {
+      return [];
+    }
+  }
+
+  try {
+    const supabaseUrl = process.env.SUPABASE_URL!.replace(/\/+$/, '');
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'almanaque-uploads';
+
+    const res = await fetch(`${supabaseUrl}/storage/v1/object/list/${bucket}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        limit: 100,
+        offset: 0,
+        sortBy: { column: 'created_at', order: 'desc' },
+      }),
+    });
+
+    if (!res.ok) return [];
+    const items = (await res.json()) as Array<{ name?: string; id?: string | null }>;
+    return items
+      .filter((item) => item.name && item.id !== null && IMAGE_EXT_RE.test(item.name))
+      .map((item) => `${supabaseUrl}/storage/v1/object/public/${bucket}/${item.name}`);
+  } catch {
+    return [];
+  }
+}

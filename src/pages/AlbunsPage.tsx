@@ -457,58 +457,70 @@ export const AlbunsPage: React.FC = () => {
             </div>
 
             {pages.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#111315]/10">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {pages.map((p, idx) => (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-[#111315]/10">
+                <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                  {pages.length > 1 && (
                     <button
-                      key={p.id}
+                      type="button"
+                      disabled={!viewAllPages && activePageIndex === 0}
                       onClick={() => {
                         setViewAllPages(false);
-                        setActivePageIndex(idx);
+                        setActivePageIndex((i) => Math.max(0, i - 1));
                       }}
-                      className={`px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
-                        !viewAllPages && activePageIndex === idx
-                          ? 'bg-[#0E7C3A] text-white border-[#111315] shadow-[2px_2px_0px_#111315]'
-                          : 'bg-[#FAF8F2] border-[#111315]/20 hover:border-[#111315]'
-                      }`}
-                    >
-                      <span className="opacity-75">Pág. {p.pageNumber}</span>
-                      <span className="hidden sm:inline">• {p.title}</span>
-                    </button>
-                  ))}
-                  <button
-                    onClick={() => setViewAllPages((v) => !v)}
-                    className={`px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1 ${
-                      viewAllPages
-                        ? 'bg-[#111315] text-[#F9C80E] border-[#111315]'
-                        : 'bg-white border-[#111315]/25 hover:border-[#111315]'
-                    }`}
-                  >
-                    <Layers className="w-3.5 h-3.5" /> Grade Geral
-                  </button>
-                </div>
-
-                {!viewAllPages && pages.length > 1 && (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      disabled={activePageIndex === 0}
-                      onClick={() => setActivePageIndex((i) => Math.max(0, i - 1))}
-                      className="p-2 rounded-lg border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer"
+                      className="p-2 rounded-xl border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer shrink-0 transition"
+                      title="Página anterior"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
-                    <span className="text-xs font-extrabold px-2">
-                      {activePageIndex + 1} / {pages.length}
-                    </span>
+                  )}
+
+                  <select
+                    value={activePageIndex}
+                    onChange={(e) => {
+                      setViewAllPages(false);
+                      setActivePageIndex(Number(e.target.value));
+                    }}
+                    aria-label="Selecionar página do álbum"
+                    className="flex-1 min-w-0 max-w-md px-3 py-2 rounded-xl border-2 border-[#111315] bg-[#FAF8F2] text-xs sm:text-sm font-extrabold text-[#111315] cursor-pointer truncate focus:outline-none focus:ring-2 focus:ring-[#0E7C3A]"
+                  >
+                    {pages.map((p, idx) => (
+                      <option key={p.id} value={idx}>
+                        Pág. {p.pageNumber} • {p.title}
+                      </option>
+                    ))}
+                  </select>
+
+                  {pages.length > 1 && (
                     <button
-                      disabled={activePageIndex >= pages.length - 1}
-                      onClick={() => setActivePageIndex((i) => Math.min(pages.length - 1, i + 1))}
-                      className="p-2 rounded-lg border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer"
+                      type="button"
+                      disabled={!viewAllPages && activePageIndex >= pages.length - 1}
+                      onClick={() => {
+                        setViewAllPages(false);
+                        setActivePageIndex((i) => Math.min(pages.length - 1, i + 1));
+                      }}
+                      className="p-2 rounded-xl border-2 border-[#111315] bg-white hover:bg-[#F9C80E] disabled:opacity-35 cursor-pointer shrink-0 transition"
+                      title="Próxima página"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
-                  </div>
-                )}
+                  )}
+
+                  <span className="text-xs font-extrabold text-[#111315]/70 px-1.5 shrink-0 tabular-nums">
+                    {activePageIndex + 1} / {pages.length}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setViewAllPages((v) => !v)}
+                  className={`px-3.5 py-2 rounded-xl border-2 text-xs font-extrabold transition cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0 ${
+                    viewAllPages
+                      ? 'bg-[#111315] text-[#F9C80E] border-[#111315] shadow-[2px_2px_0px_#0E7C3A]'
+                      : 'bg-white border-[#111315]/30 hover:border-[#111315]'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" /> Grade Geral
+                </button>
               </div>
             )}
 

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { requireAdmin, requireAuth } from '../lib/auth';
-import { imageUpload, persistUploadedImage } from '../lib/upload';
+import { imageUpload, persistUploadedImage, listUploadedImages } from '../lib/upload';
 import { parseYouTubeUrl } from '../lib/youtube';
 import { recalculateScores } from '../lib/ranking';
 import { logActivity } from '../lib/audit';
@@ -91,6 +91,45 @@ router.post('/upload', imageUpload.single('file'), async (req, res) => {
   } catch (err: any) {
     console.error('Upload error:', err);
     return res.status(500).json({ error: err?.message || 'Erro ao salvar imagem.' });
+  }
+});
+
+router.get('/uploads', async (_req, res) => {
+  try {
+    const [uploadedUrls, pageImages] = await Promise.all([
+      listUploadedImages(),
+      prisma.albumPage.findMany({
+        select: { bgImageUrl: true, title: true },
+        orderBy: { pageNumber: 'asc' },
+      }),
+    ]);
+
+    const seen = new Set<string>();
+    const images: Array<{ url: string; label: string; source: 'page' | 'upload' | 'asset' }> = [];
+
+    const addImage = (url: string | null | undefined, label: string, source: 'page' | 'upload' | 'asset') => {
+      const clean = (url || '').trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      images.push({ url: clean, label, source });
+    };
+
+    for (const p of pageImages) {
+      const fileName = p.bgImageUrl?.split('/').pop() || p.title;
+      addImage(p.bgImageUrl, p.title ? `${p.title} (${fileName})` : fileName, 'page');
+    }
+
+    for (const url of uploadedUrls) {
+      const fileName = url.split('/').pop() || 'Upload';
+      addImage(url, fileName, 'upload');
+    }
+
+    addImage('/assets/generated/hero-banner.jpg', 'hero-banner.jpg (Padrão)', 'asset');
+
+    return res.json({ images });
+  } catch (err: any) {
+    console.error('List uploads error:', err);
+    return res.status(500).json({ error: 'Erro ao listar imagens existentes.' });
   }
 });
 
