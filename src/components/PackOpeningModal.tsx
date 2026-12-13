@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { Zap, X, Eye } from 'lucide-react';
@@ -15,21 +15,81 @@ interface PackOpeningModalProps {
   open: boolean;
   packName: string;
   packImageUrl: string;
+  albumCoverUrl?: string;
+  rarityWeights?: Record<string, number>;
   drawn: DrawnStickerResult[];
+  onOpenPack?: () => Promise<DrawnStickerResult[] | null>;
   onClose: () => void;
 }
+
+type GlowTier = 'COMMON' | 'RARE' | 'LEGENDARY';
+
+function getGlowFromWeights(weights?: Record<string, number>): GlowTier {
+  if (!weights) return 'COMMON';
+  const leg = Number(weights.LEGENDARY ?? 0) + Number(weights.EPIC_GOLD ?? 0);
+  const rare = Number(weights.RARE ?? 0) + Number(weights.EPIC_INK ?? 0);
+  if (leg >= 15) return 'LEGENDARY';
+  if (rare >= 20 || leg > 0) return 'RARE';
+  return 'COMMON';
+}
+
+function getGlowFromDrawn(drawn: DrawnStickerResult[]): GlowTier {
+  if (drawn.some((d) => ['LEGENDARY', 'EPIC_GOLD'].includes(d.sticker.rarity))) return 'LEGENDARY';
+  if (drawn.some((d) => ['RARE', 'EPIC_INK'].includes(d.sticker.rarity))) return 'RARE';
+  return 'COMMON';
+}
+
+const GLOW_STYLES: Record<GlowTier, { aura: string; drop: string; badge: string; label: string }> = {
+  COMMON: {
+    aura: 'bg-white/60',
+    drop: 'drop-shadow-[0_0_32px_rgba(255,255,255,0.75)]',
+    badge: 'bg-white text-[#111315]',
+    label: 'LUZ BRANCA • COMUM',
+  },
+  RARE: {
+    aura: 'bg-purple-500/70',
+    drop: 'drop-shadow-[0_0_36px_rgba(168,85,247,0.85)]',
+    badge: 'bg-purple-500 text-white',
+    label: 'LUZ ROXA • RARA',
+  },
+  LEGENDARY: {
+    aura: 'bg-[#F9C80E]/75',
+    drop: 'drop-shadow-[0_0_40px_rgba(249,200,14,0.9)]',
+    badge: 'bg-[#F9C80E] text-[#111315]',
+    label: 'LUZ DOURADA • LENDÁRIO',
+  },
+};
 
 export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   open,
   packName,
   packImageUrl,
-  drawn,
+  albumCoverUrl,
+  rarityWeights,
+  drawn: propDrawn,
+  onOpenPack,
   onClose,
 }) => {
   const [stage, setStage] = useState<'sealed' | 'ripping' | 'reveal'>('sealed');
   const [revealedIndexes, setRevealedIndexes] = useState<number[]>([]);
+  const [localDrawn, setLocalDrawn] = useState<DrawnStickerResult[]>([]);
+  const [opening, setOpening] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setStage('sealed');
+      setRevealedIndexes([]);
+      setLocalDrawn(propDrawn || []);
+      setOpening(false);
+    }
+  }, [open, propDrawn]);
 
   if (!open) return null;
+
+  const drawn = localDrawn.length > 0 ? localDrawn : propDrawn;
+  const glowTier: GlowTier =
+    drawn.length > 0 ? getGlowFromDrawn(drawn) : getGlowFromWeights(rarityWeights);
+  const glow = GLOW_STYLES[glowTier];
 
   const fireCelebration = (big: boolean) => {
     confetti({
@@ -40,7 +100,18 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     });
   };
 
-  const handleTearPack = () => {
+  const handleTearPack = async () => {
+    if (opening || stage !== 'sealed') return;
+    if (onOpenPack && drawn.length === 0) {
+      setOpening(true);
+      const result = await onOpenPack();
+      setOpening(false);
+      if (!result || result.length === 0) {
+        return;
+      }
+      setLocalDrawn(result);
+    }
+
     setStage('ripping');
     setTimeout(() => {
       setStage('reveal');
@@ -68,19 +139,28 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   const handleResetAndClose = () => {
     setStage('sealed');
     setRevealedIndexes([]);
+    setLocalDrawn([]);
+    setOpening(false);
     onClose();
   };
 
   const allRevealed = drawn.length > 0 && revealedIndexes.length === drawn.length;
+  const bgUrl = albumCoverUrl || '/assets/generated/hero-banner.jpg';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111315]/90 backdrop-blur-md p-4 overflow-y-auto">
-      <div className="relative w-full max-w-5xl rounded-2xl border-3 border-[#F9C80E] bg-[#161A1E] text-white p-5 sm:p-8 shadow-[0_0_60px_rgba(249,200,14,0.25)] my-auto">
-        <div className="absolute inset-0 halftone-light opacity-10 pointer-events-none rounded-2xl" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-[#0D1014]">
+      {/* Album Cover Background */}
+      <div
+        className="fixed inset-0 bg-cover bg-center scale-105 opacity-35 blur-sm pointer-events-none"
+        style={{ backgroundImage: `url(${bgUrl})` }}
+      />
+      <div className="fixed inset-0 bg-gradient-to-b from-[#0D1014]/80 via-[#0D1014]/65 to-[#0D1014]/90 pointer-events-none" />
 
+      <div className="relative z-10 w-full max-w-5xl text-white p-4 sm:p-8 my-auto">
         <button
           onClick={handleResetAndClose}
-          className="absolute top-4 right-4 z-20 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+          disabled={opening || stage === 'ripping'}
+          className="fixed top-5 right-5 z-30 p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition cursor-pointer disabled:opacity-40"
           aria-label="Fechar"
         >
           <X className="w-5 h-5" />
@@ -90,15 +170,15 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
           {stage !== 'reveal' ? (
             <motion.div
               key="sealed-stage"
-              initial={{ opacity: 0, scale: 0.9 }}
+              initial={{ opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.25 }}
+              exit={{ opacity: 0, scale: 1.2 }}
               className="relative z-10 flex flex-col items-center justify-center py-6 text-center"
             >
-              <span className="px-3 py-1 rounded-full bg-[#F9C80E] text-[#111315] font-condensed font-extrabold uppercase tracking-wider text-xs mb-3">
-                Abertura de Pacote Oficial
+              <span className={`px-3 py-1 rounded-full font-condensed font-extrabold uppercase tracking-wider text-xs mb-3 ${glow.badge}`}>
+                {glow.label}
               </span>
-              <h2 className="font-display text-3xl sm:text-4xl tracking-wide text-white mb-6">
+              <h2 className="font-display text-3xl sm:text-5xl tracking-wide text-white drop-shadow-lg mb-8">
                 {packName}
               </h2>
 
@@ -117,25 +197,42 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                     ? { duration: 0.65, ease: 'easeInOut' }
                     : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
                 }
-                onClick={stage === 'sealed' ? handleTearPack : undefined}
-                className="relative cursor-pointer group"
+                onClick={stage === 'sealed' && !opening ? handleTearPack : undefined}
+                className="relative cursor-pointer group flex items-center justify-center"
               >
-                <div className="absolute -inset-6 rounded-full bg-gradient-to-tr from-[#0E7C3A]/40 via-[#F9C80E]/40 to-[#00B4D8]/40 blur-2xl group-hover:opacity-100 opacity-75 transition" />
+                {/* Pure Rarity Light Aura (White = Common, Purple = Rare, Gold = Legendary) */}
+                <div
+                  className={`absolute -inset-8 rounded-full ${glow.aura} blur-3xl opacity-75 group-hover:opacity-100 transition duration-300 pointer-events-none`}
+                />
                 <img
                   src={packImageUrl}
                   alt={packName}
-                  className="relative w-56 sm:w-64 rounded-2xl border-3 border-[#F9C80E] shadow-2xl"
+                  className={`relative w-56 sm:w-64 object-contain ${glow.drop} transition-transform duration-300 group-hover:scale-105`}
                 />
               </motion.div>
 
-              <button
-                onClick={handleTearPack}
-                disabled={stage === 'ripping'}
-                className="mt-8 comic-btn bg-[#F9C80E] hover:bg-[#FFD93D] text-[#111315] font-display text-xl tracking-wide px-8 py-3 rounded-xl inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Zap className="w-5 h-5" />
-                {stage === 'ripping' ? 'RASGANDO PACOTE...' : 'RASGAR PACOTE AGORA!'}
-              </button>
+              <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  onClick={handleTearPack}
+                  disabled={stage === 'ripping' || opening}
+                  className="comic-btn bg-[#0E7C3A] hover:bg-[#139A43] text-white font-display text-xl tracking-wide px-8 py-3 rounded-xl inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <Zap className="w-5 h-5 text-[#F9C80E]" />
+                  {opening
+                    ? 'ABRINDO...'
+                    : stage === 'ripping'
+                      ? 'RASGANDO PACOTE...'
+                      : 'RESGATAR PACOTE AGORA!'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetAndClose}
+                  disabled={opening || stage === 'ripping'}
+                  className="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition cursor-pointer disabled:opacity-40"
+                >
+                  Voltar sem resgatar
+                </button>
+              </div>
             </motion.div>
           ) : (
             <motion.div

@@ -14,6 +14,7 @@ import tradesRoutes from './routes/trades';
 import teamRoutes from './routes/team';
 import promosRoutes from './routes/promos';
 import adminRoutes from './routes/admin';
+import friendsRoutes from './routes/friends';
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -47,6 +48,7 @@ app.use('/api/trades', tradesRoutes);
 app.use('/api/team', teamRoutes);
 app.use('/api/promos', promosRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/friends', friendsRoutes);
 
 // Production SPA serving if dist exists
 const distDir = path.resolve(process.cwd(), 'dist');

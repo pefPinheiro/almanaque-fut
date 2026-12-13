@@ -9,6 +9,8 @@ import {
   Palette,
   Star,
   Dices,
+  Copy,
+  Users,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
@@ -57,12 +59,16 @@ export const MeuTimePage: React.FC = () => {
   const [primaryColor, setPrimaryColor] = useState('#0E7C3A');
   const [secondaryColor, setSecondaryColor] = useState('#F9C80E');
   const [accentColor, setAccentColor] = useState('#111315');
+  const [myTag, setMyTag] = useState('');
 
   useEffect(() => {
     if (!user) {
       setLoading(false);
       return;
     }
+    api('/api/friends')
+      .then((res) => setMyTag(res.myTag || ''))
+      .catch(() => {});
     api('/api/team/me')
       .then((res) => {
         if (res.team) {
@@ -189,6 +195,24 @@ export const MeuTimePage: React.FC = () => {
             className="comic-btn px-4 py-2.5 rounded-xl bg-white text-[#111315] text-xs font-extrabold inline-flex items-center gap-1.5"
           >
             <ExternalLink className="w-4 h-4" /> Perfil Público
+          </Link>
+          {myTag && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(myTag);
+                notify(`TAG ${myTag} copiada! Compartilhe para receber solicitações de amizade.`);
+              }}
+              className="comic-btn px-4 py-2.5 rounded-xl bg-[#111315] text-[#F9C80E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" /> TAG: {myTag}
+            </button>
+          )}
+          <Link
+            to="/mercado?tab=trocas"
+            className="comic-btn px-4 py-2.5 rounded-xl bg-[#00B4D8] text-[#111315] text-xs font-extrabold inline-flex items-center gap-1.5"
+          >
+            <Users className="w-4 h-4" /> Amigos
           </Link>
           <button
             onClick={handleSave}

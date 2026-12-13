@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../lib/auth';
 import { logActivity } from '../lib/audit';
@@ -9,6 +10,8 @@ const router = Router();
 const listStickerSchema = z.object({
   stickerId: z.string().min(1),
   price: z.number().int().min(5).max(50000),
+  confirmUnique: z.boolean().optional(),
+  password: z.string().optional(),
 });
 
 const listPackSchema = z.object({
@@ -19,6 +22,8 @@ const listPackSchema = z.object({
 const quickSellSchema = z.object({
   stickerId: z.string().min(1),
   quantity: z.number().int().min(1).max(50).default(1),
+  confirmUnique: z.boolean().optional(),
+  password: z.string().optional(),
 });
 
 router.get('/listings', requireAuth, async (req, res) => {
@@ -56,7 +61,7 @@ router.get('/listings', requireAuth, async (req, res) => {
       });
     }
 
-    const [activeListings, myListings, myDuplicates, myPacks, config, albums] = await Promise.all([
+    const [activeListings, myListings, myAllStickers, myPacks, config, albums] = await Promise.all([
       prisma.marketListing.findMany({
         where: {
           status: 'ACTIVE',
@@ -81,7 +86,7 @@ router.get('/listings', requireAuth, async (req, res) => {
         },
       }),
       prisma.userSticker.findMany({
-        where: { userId, quantity: { gte: 2 } },
+        where: { userId, quantity: { gte: 1 } },
         include: {
           sticker: { include: { album: { select: { id: true, name: true } } } },
         },
@@ -99,12 +104,19 @@ router.get('/listings', requireAuth, async (req, res) => {
       }),
     ]);
 
+    const myDuplicates = myAllStickers.filter((s) => s.quantity >= 2);
+
     return res.json({
       listings: activeListings,
       myListings,
       myDuplicates: myDuplicates.map((d) => ({
         ...d,
         availableDuplicates: d.quantity - 1,
+      })),
+      myStickers: myAllStickers.map((d) => ({
+        ...d,
+        availableDuplicates: Math.max(0, d.quantity - 1),
+        isUnique: d.quantity === 1,
       })),
       myPacks,
       albums,
@@ -124,18 +136,44 @@ router.post('/list-sticker', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Informe uma figurinha válida e preço entre 5 e 50.000 moedas.' });
     }
 
-    const { stickerId, price } = parsed.data;
+    const { stickerId, price, confirmUnique, password } = parsed.data;
     const userId = req.user!.id;
 
     const listing = await prisma.$transaction(async (tx) => {
-      // Atomic check: must have >= 2 copies (so only duplicates are sold) and escrow 1 copy
-      const dec = await tx.userSticker.updateMany({
-        where: { userId, stickerId, quantity: { gte: 2 } },
-        data: { quantity: { decrement: 1 } },
+      const own = await tx.userSticker.findUnique({
+        where: { userId_stickerId: { userId, stickerId } },
       });
+      if (!own || own.quantity < 1) {
+        throw new Error('NO_STICKER:Você não possui esta figurinha para anunciar.');
+      }
 
-      if (dec.count === 0) {
-        throw new Error('NO_DUP:Você precisa ter figurinha repetida (2 ou mais cópias) para anunciar no mercado.');
+      if (own.quantity === 1) {
+        if (!confirmUnique || !password) {
+          throw new Error('UNIQUE_CONFIRM:Esta é sua única cópia! Confirme com sua senha para anunciar.');
+        }
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { passwordHash: true },
+        });
+        const ok = user ? await bcrypt.compare(password, user.passwordHash) : false;
+        if (!ok) {
+          throw new Error('BAD_PASSWORD:Senha incorreta. Venda de carta única cancelada.');
+        }
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: 1 },
+          data: { quantity: 0, pasted: false },
+        });
+        if (dec.count === 0) {
+          throw new Error('NO_STICKER:Não foi possível atualizar seu inventário.');
+        }
+      } else {
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: { gte: 2 } },
+          data: { quantity: { decrement: 1 } },
+        });
+        if (dec.count === 0) {
+          throw new Error('NO_DUP:Você não possui cópias suficientes para anunciar.');
+        }
       }
 
       return tx.marketListing.create({
@@ -153,7 +191,8 @@ router.post('/list-sticker', requireAuth, async (req, res) => {
     return res.status(201).json({ listing });
   } catch (err: any) {
     const msg = String(err?.message || '');
-    if (msg.startsWith('NO_DUP:')) return res.status(400).json({ error: msg.slice(7) });
+    if (msg.startsWith('BAD_PASSWORD:')) return res.status(401).json({ error: msg.slice(13) });
+    if (msg.includes(':')) return res.status(400).json({ error: msg.split(':').slice(1).join(':') });
     console.error('List sticker error:', err);
     return res.status(500).json({ error: 'Erro ao anunciar figurinha.' });
   }
@@ -357,23 +396,50 @@ router.post('/quick-sell', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Dados inválidos para venda rápida.' });
     }
 
-    const { stickerId, quantity } = parsed.data;
+    const { stickerId, quantity, confirmUnique, password } = parsed.data;
     const userId = req.user!.id;
 
     const result = await prisma.$transaction(async (tx) => {
-      const [config, sticker] = await Promise.all([
+      const [config, sticker, own] = await Promise.all([
         tx.siteConfig.findUnique({ where: { id: 1 } }),
         tx.sticker.findUnique({ where: { id: stickerId } }),
+        tx.userSticker.findUnique({
+          where: { userId_stickerId: { userId, stickerId } },
+        }),
       ]);
       if (!sticker) throw new Error('NOT_FOUND:Figurinha não encontrada.');
+      if (!own || own.quantity < quantity) {
+        throw new Error('NO_DUP:Você não possui cópias suficientes desta figurinha.');
+      }
 
-      // Keep at least 1 copy in user's album
-      const dec = await tx.userSticker.updateMany({
-        where: { userId, stickerId, quantity: { gte: quantity + 1 } },
-        data: { quantity: { decrement: quantity } },
-      });
-      if (dec.count === 0) {
-        throw new Error('NO_DUP:Você não possui cópias repetidas suficientes desta figurinha.');
+      const willEmpty = own.quantity - quantity <= 0;
+      if (willEmpty) {
+        if (!confirmUnique || !password) {
+          throw new Error('UNIQUE_CONFIRM:Esta é sua única cópia! Confirme com sua senha para vender.');
+        }
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { passwordHash: true },
+        });
+        const ok = user ? await bcrypt.compare(password, user.passwordHash) : false;
+        if (!ok) {
+          throw new Error('BAD_PASSWORD:Senha incorreta. Venda de carta única cancelada.');
+        }
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: { gte: quantity } },
+          data: { quantity: { decrement: quantity }, pasted: false },
+        });
+        if (dec.count === 0) {
+          throw new Error('NO_DUP:Você não possui cópias suficientes desta figurinha.');
+        }
+      } else {
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: { gte: quantity + 1 } },
+          data: { quantity: { decrement: quantity } },
+        });
+        if (dec.count === 0) {
+          throw new Error('NO_DUP:Você não possui cópias repetidas suficientes desta figurinha.');
+        }
       }
 
       const values = config ? (JSON.parse(config.quickSellValuesJson) as Record<string, number>) : {};
@@ -401,6 +467,7 @@ router.post('/quick-sell', requireAuth, async (req, res) => {
     return res.json(result);
   } catch (err: any) {
     const msg = String(err?.message || '');
+    if (msg.startsWith('BAD_PASSWORD:')) return res.status(401).json({ error: msg.slice(13) });
     if (msg.includes(':')) return res.status(400).json({ error: msg.split(':').slice(1).join(':') });
     console.error('Quick sell error:', err);
     return res.status(500).json({ error: 'Erro na venda rápida.' });

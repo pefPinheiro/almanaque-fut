@@ -128,6 +128,12 @@ export interface AlbumPage {
   bgColor: string;
   bgOpacity: number;
   themeStyle: 'EDITORIAL' | 'ESTADIO' | 'VINTAGE' | 'GRAFITE' | 'NOITE' | string;
+  completionReward?: number;
+  totalStickers?: number;
+  collectedCount?: number;
+  unpastedCount?: number;
+  isComplete?: boolean;
+  rewardClaimed?: boolean;
   slots?: AlbumSlotConfig[];
 }
 
@@ -152,6 +158,8 @@ export interface Sticker {
   pasted?: boolean;
   quantity?: number;
   duplicates?: number;
+  globalFoundCount?: number;
+  globalOwnersCount?: number;
 }
 
 export interface AlbumSummary {

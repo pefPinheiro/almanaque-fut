@@ -40,14 +40,14 @@ router.get('/store', requireAuth, async (req, res) => {
         where: { active: true },
         orderBy: { price: 'asc' },
         include: {
-          album: { select: { id: true, name: true, slug: true } },
+          album: { select: { id: true, name: true, slug: true, coverUrl: true } },
         },
       }),
       prisma.userPack.findMany({
         where: { userId: req.user!.id, quantity: { gt: 0 } },
         include: {
           packType: {
-            include: { album: { select: { id: true, name: true } } },
+            include: { album: { select: { id: true, name: true, coverUrl: true } } },
           },
         },
       }),

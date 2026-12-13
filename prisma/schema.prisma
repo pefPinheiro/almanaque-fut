@@ -20,6 +20,7 @@ model User {
   emailVerified Boolean   @default(false) // true = e-mail confirmado (pode ser validado direto no banco ou via link de confirmação)
   coins        Int       @default(500)
   avatarUrl    String?
+  friendTag    String?   @unique
   lastLoginAt  DateTime?
   loginCount   Int       @default(0)
   createdAt    DateTime  @default(now())
@@ -34,6 +35,9 @@ model User {
   tradesSent        TradeOffer[]       @relation("TradesSent")
   tradesReceived    TradeOffer[]       @relation("TradesReceived")
   albumRewards      AlbumRewardClaim[]
+  pageRewards       PageRewardClaim[]
+  friendRequestsSent     Friendship[] @relation("FriendRequestsSent")
+  friendRequestsReceived Friendship[] @relation("FriendRequestsReceived")
   roundScores       RoundScore[]
   competitionScores CompetitionScore[]
   coinTransactions  CoinTransaction[]
@@ -221,19 +225,21 @@ model Album {
 }
 
 model AlbumPage {
-  id         String    @id @default(cuid())
-  albumId    String
-  album      Album     @relation(fields: [albumId], references: [id], onDelete: Cascade)
-  pageNumber Int
-  title      String
-  subtitle   String    @default("")
-  bgImageUrl String    @default("")
-  bgColor    String    @default("#FAF6EB")
-  bgOpacity  Int       @default(25)
-  themeStyle String    @default("EDITORIAL") // "EDITORIAL" | "ESTADIO" | "VINTAGE" | "GRAFITE" | "NOITE"
-  slotsJson  String    @default("[]") // AlbumSlotConfig[]: exact uniform-size slots, x/y, orientation, angle, compositeGroup
-  createdAt  DateTime  @default(now())
-  stickers   Sticker[]
+  id               String            @id @default(cuid())
+  albumId          String
+  album            Album             @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  pageNumber       Int
+  title            String
+  subtitle         String            @default("")
+  bgImageUrl       String            @default("")
+  bgColor          String            @default("#FAF6EB")
+  bgOpacity        Int               @default(25)
+  themeStyle       String            @default("EDITORIAL") // "EDITORIAL" | "ESTADIO" | "VINTAGE" | "GRAFITE" | "NOITE"
+  completionReward Int               @default(100)
+  slotsJson        String            @default("[]") // AlbumSlotConfig[]: exact uniform-size slots, x/y, orientation, angle, compositeGroup
+  createdAt        DateTime          @default(now())
+  stickers         Sticker[]
+  claimedRewards   PageRewardClaim[]
 
   @@unique([albumId, pageNumber])
 }
@@ -287,6 +293,31 @@ model AlbumRewardClaim {
   claimedAt   DateTime @default(now())
 
   @@unique([userId, albumId])
+}
+
+model PageRewardClaim {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pageId      String
+  page        AlbumPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  rewardCoins Int
+  claimedAt   DateTime  @default(now())
+
+  @@unique([userId, pageId])
+}
+
+model Friendship {
+  id          String   @id @default(cuid())
+  requesterId String
+  requester   User     @relation("FriendRequestsSent", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId String
+  addressee   User     @relation("FriendRequestsReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING") // "PENDING" | "ACCEPTED" | "REJECTED"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([requesterId, addresseeId])
 }
 
 model PackType {

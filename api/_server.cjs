@@ -19496,17 +19496,17 @@ var require_router = __commonJS({
     var toString = Object.prototype.toString;
     var proto = module2.exports = function(options) {
       var opts = options || {};
-      function router11(req, res, next) {
-        router11.handle(req, res, next);
+      function router12(req, res, next) {
+        router12.handle(req, res, next);
       }
-      setPrototypeOf(router11, proto);
-      router11.params = {};
-      router11._params = [];
-      router11.caseSensitive = opts.caseSensitive;
-      router11.mergeParams = opts.mergeParams;
-      router11.strict = opts.strict;
-      router11.stack = [];
-      return router11;
+      setPrototypeOf(router12, proto);
+      router12.params = {};
+      router12._params = [];
+      router12.caseSensitive = opts.caseSensitive;
+      router12.mergeParams = opts.mergeParams;
+      router12.strict = opts.strict;
+      router12.stack = [];
+      return router12;
     };
     proto.param = function param(name, fn) {
       if (typeof name === "function") {
@@ -22539,7 +22539,7 @@ var require_application = __commonJS({
   "node_modules/express/lib/application.js"(exports2, module2) {
     "use strict";
     var finalhandler = require_finalhandler();
-    var Router11 = require_router();
+    var Router12 = require_router();
     var methods = require_methods();
     var middleware = require_init();
     var query = require_query();
@@ -22604,7 +22604,7 @@ var require_application = __commonJS({
     };
     app2.lazyrouter = function lazyrouter() {
       if (!this._router) {
-        this._router = new Router11({
+        this._router = new Router12({
           caseSensitive: this.enabled("case sensitive routing"),
           strict: this.enabled("strict routing")
         });
@@ -22613,17 +22613,17 @@ var require_application = __commonJS({
       }
     };
     app2.handle = function handle(req, res, callback) {
-      var router11 = this._router;
+      var router12 = this._router;
       var done = callback || finalhandler(req, res, {
         env: this.get("env"),
         onerror: logerror.bind(this)
       });
-      if (!router11) {
+      if (!router12) {
         debug("no routes defined on app");
         done();
         return;
       }
-      router11.handle(req, res, done);
+      router12.handle(req, res, done);
     };
     app2.use = function use(fn) {
       var offset = 0;
@@ -22643,15 +22643,15 @@ var require_application = __commonJS({
         throw new TypeError("app.use() requires a middleware function");
       }
       this.lazyrouter();
-      var router11 = this._router;
+      var router12 = this._router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router11.use(path3, fn2);
+          return router12.use(path3, fn2);
         }
         debug(".use app under %s", path3);
         fn2.mountpath = path3;
         fn2.parent = this;
-        router11.use(path3, function mounted_app(req, res, next) {
+        router12.use(path3, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             setPrototypeOf(req, orig.request);
@@ -24468,7 +24468,7 @@ var require_express = __commonJS({
     var mixin = require_merge_descriptors();
     var proto = require_application();
     var Route = require_route();
-    var Router11 = require_router();
+    var Router12 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -24491,7 +24491,7 @@ var require_express = __commonJS({
     exports2.request = req;
     exports2.response = res;
     exports2.Route = Route;
-    exports2.Router = Router11;
+    exports2.Router = Router12;
     exports2.json = bodyParser.json;
     exports2.query = require_query();
     exports2.raw = bodyParser.raw;
@@ -28892,7 +28892,7 @@ var require_bcrypt = __commonJS({
         (global2["dcodeIO"] = global2["dcodeIO"] || {})["bcrypt"] = factory();
     })(exports2, function() {
       "use strict";
-      var bcrypt3 = {};
+      var bcrypt4 = {};
       var randomFallback = null;
       function random(len) {
         if (typeof module2 !== "undefined" && module2 && module2["exports"])
@@ -28917,10 +28917,10 @@ var require_bcrypt = __commonJS({
       } catch (e) {
       }
       randomFallback = null;
-      bcrypt3.setRandomFallback = function(random2) {
+      bcrypt4.setRandomFallback = function(random2) {
         randomFallback = random2;
       };
-      bcrypt3.genSaltSync = function(rounds, seed_length) {
+      bcrypt4.genSaltSync = function(rounds, seed_length) {
         rounds = rounds || GENSALT_DEFAULT_LOG2_ROUNDS;
         if (typeof rounds !== "number")
           throw Error("Illegal arguments: " + typeof rounds + ", " + typeof seed_length);
@@ -28937,7 +28937,7 @@ var require_bcrypt = __commonJS({
         salt.push(base64_encode(random(BCRYPT_SALT_LEN), BCRYPT_SALT_LEN));
         return salt.join("");
       };
-      bcrypt3.genSalt = function(rounds, seed_length, callback) {
+      bcrypt4.genSalt = function(rounds, seed_length, callback) {
         if (typeof seed_length === "function")
           callback = seed_length, seed_length = void 0;
         if (typeof rounds === "function")
@@ -28949,7 +28949,7 @@ var require_bcrypt = __commonJS({
         function _async(callback2) {
           nextTick(function() {
             try {
-              callback2(null, bcrypt3.genSaltSync(rounds));
+              callback2(null, bcrypt4.genSaltSync(rounds));
             } catch (err) {
               callback2(err);
             }
@@ -28970,19 +28970,19 @@ var require_bcrypt = __commonJS({
             });
           });
       };
-      bcrypt3.hashSync = function(s, salt) {
+      bcrypt4.hashSync = function(s, salt) {
         if (typeof salt === "undefined")
           salt = GENSALT_DEFAULT_LOG2_ROUNDS;
         if (typeof salt === "number")
-          salt = bcrypt3.genSaltSync(salt);
+          salt = bcrypt4.genSaltSync(salt);
         if (typeof s !== "string" || typeof salt !== "string")
           throw Error("Illegal arguments: " + typeof s + ", " + typeof salt);
         return _hash(s, salt);
       };
-      bcrypt3.hash = function(s, salt, callback, progressCallback) {
+      bcrypt4.hash = function(s, salt, callback, progressCallback) {
         function _async(callback2) {
           if (typeof s === "string" && typeof salt === "number")
-            bcrypt3.genSalt(salt, function(err, salt2) {
+            bcrypt4.genSalt(salt, function(err, salt2) {
               _hash(s, salt2, callback2, progressCallback);
             });
           else if (typeof s === "string" && typeof salt === "string")
@@ -29017,14 +29017,14 @@ var require_bcrypt = __commonJS({
           return false;
         return wrong === 0;
       }
-      bcrypt3.compareSync = function(s, hash) {
+      bcrypt4.compareSync = function(s, hash) {
         if (typeof s !== "string" || typeof hash !== "string")
           throw Error("Illegal arguments: " + typeof s + ", " + typeof hash);
         if (hash.length !== 60)
           return false;
-        return safeStringCompare(bcrypt3.hashSync(s, hash.substr(0, hash.length - 31)), hash);
+        return safeStringCompare(bcrypt4.hashSync(s, hash.substr(0, hash.length - 31)), hash);
       };
-      bcrypt3.compare = function(s, hash, callback, progressCallback) {
+      bcrypt4.compare = function(s, hash, callback, progressCallback) {
         function _async(callback2) {
           if (typeof s !== "string" || typeof hash !== "string") {
             nextTick(callback2.bind(this, Error("Illegal arguments: " + typeof s + ", " + typeof hash)));
@@ -29034,7 +29034,7 @@ var require_bcrypt = __commonJS({
             nextTick(callback2.bind(this, null, false));
             return;
           }
-          bcrypt3.hash(s, hash.substr(0, 29), function(err, comp) {
+          bcrypt4.hash(s, hash.substr(0, 29), function(err, comp) {
             if (err)
               callback2(err);
             else
@@ -29056,12 +29056,12 @@ var require_bcrypt = __commonJS({
             });
           });
       };
-      bcrypt3.getRounds = function(hash) {
+      bcrypt4.getRounds = function(hash) {
         if (typeof hash !== "string")
           throw Error("Illegal arguments: " + typeof hash);
         return parseInt(hash.split("$")[2], 10);
       };
-      bcrypt3.getSalt = function(hash) {
+      bcrypt4.getSalt = function(hash) {
         if (typeof hash !== "string")
           throw Error("Illegal arguments: " + typeof hash);
         if (hash.length !== 60)
@@ -30684,9 +30684,9 @@ var require_bcrypt = __commonJS({
           }, progressCallback);
         }
       }
-      bcrypt3.encodeBase64 = base64_encode;
-      bcrypt3.decodeBase64 = base64_decode;
-      return bcrypt3;
+      bcrypt4.encodeBase64 = base64_encode;
+      bcrypt4.decodeBase64 = base64_decode;
+      return bcrypt4;
     });
   }
 });
@@ -37847,7 +37847,7 @@ __export(index_exports, {
   default: () => index_default
 });
 module.exports = __toCommonJS(index_exports);
-var import_express11 = __toESM(require_express2(), 1);
+var import_express12 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 var import_cookie_parser = __toESM(require_cookie_parser(), 1);
 var import_path2 = __toESM(require("path"), 1);
@@ -42966,19 +42966,40 @@ router4.get("/:id", requireAuth, async (req, res) => {
       }
     });
     if (!album) return res.status(404).json({ error: "\xC1lbum n\xE3o encontrado." });
-    const [userStickers, claim] = await Promise.all([
+    const stickerIds = album.stickers.map((s) => s.id);
+    const pageIds = album.pages.map((p) => p.id);
+    const [userStickers, claim, pageClaims, globalStats] = await Promise.all([
       prisma.userSticker.findMany({
         where: {
           userId,
-          stickerId: { in: album.stickers.map((s) => s.id) },
+          stickerId: { in: stickerIds },
           quantity: { gt: 0 }
         }
       }),
       prisma.albumRewardClaim.findUnique({
         where: { userId_albumId: { userId, albumId: album.id } }
+      }),
+      prisma.pageRewardClaim.findMany({
+        where: { userId, pageId: { in: pageIds } }
+      }),
+      prisma.userSticker.groupBy({
+        by: ["stickerId"],
+        where: {
+          stickerId: { in: stickerIds },
+          quantity: { gt: 0 }
+        },
+        _sum: { quantity: true },
+        _count: { userId: true }
       })
     ]);
     const ownedMap = new Map(userStickers.map((u) => [u.stickerId, u]));
+    const pageClaimSet = new Set(pageClaims.map((pc) => pc.pageId));
+    const globalStatsMap = new Map(
+      globalStats.map((g) => [
+        g.stickerId,
+        { foundCount: g._sum.quantity ?? 0, ownersCount: g._count.userId ?? 0 }
+      ])
+    );
     let collectedCount = 0;
     let unpastedCount = 0;
     let duplicatesCount = 0;
@@ -42991,12 +43012,37 @@ router4.get("/:id", requireAuth, async (req, res) => {
         else unpastedCount += 1;
       }
       if (quantity > 1) duplicatesCount += quantity - 1;
+      const gStat = globalStatsMap.get(s.id);
       return {
         ...s,
         owned: quantity > 0,
         pasted,
         quantity,
-        duplicates: Math.max(0, quantity - 1)
+        duplicates: Math.max(0, quantity - 1),
+        globalFoundCount: gStat?.foundCount ?? 0,
+        globalOwnersCount: gStat?.ownersCount ?? 0
+      };
+    });
+    const slotByNumber = new Map(slots.map((s) => [s.number, s]));
+    const formattedPages = album.pages.map((p) => {
+      const parsedSlots = JSON.parse(p.slotsJson || "[]");
+      const slotNumbers = new Set(
+        parsedSlots.map((sl) => sl.stickerNumber).filter((n) => typeof n === "number")
+      );
+      const pageStickers = slots.filter(
+        (s) => s.pageId === p.id || slotNumbers.has(s.number)
+      );
+      const pageTotal = pageStickers.length;
+      const pageCollected = pageStickers.filter((s) => s.pasted).length;
+      const pageUnpasted = pageStickers.filter((s) => s.owned && !s.pasted).length;
+      return {
+        ...p,
+        slots: parsedSlots,
+        totalStickers: pageTotal,
+        collectedCount: pageCollected,
+        unpastedCount: pageUnpasted,
+        isComplete: pageTotal > 0 && pageCollected === pageTotal,
+        rewardClaimed: pageClaimSet.has(p.id)
       };
     });
     const totalStickers = album.stickers.length;
@@ -43017,10 +43063,7 @@ router4.get("/:id", requireAuth, async (req, res) => {
         isComplete: totalStickers > 0 && collectedCount === totalStickers,
         rewardClaimed: Boolean(claim)
       },
-      pages: album.pages.map((p) => ({
-        ...p,
-        slots: JSON.parse(p.slotsJson || "[]")
-      })),
+      pages: formattedPages,
       slots
     });
   } catch (err) {
@@ -43141,6 +43184,76 @@ router4.post("/:id/claim-reward", requireAuth, async (req, res) => {
     return res.status(500).json({ error: "Erro ao resgatar recompensa." });
   }
 });
+router4.post("/:id/pages/:pageId/claim-reward", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const albumId = String(req.params.id);
+    const pageId = String(req.params.pageId);
+    const result = await prisma.$transaction(async (tx) => {
+      const page = await tx.albumPage.findFirst({
+        where: { id: pageId, albumId },
+        include: { album: { include: { stickers: true } } }
+      });
+      if (!page) throw new Error("NOT_FOUND:P\xE1gina n\xE3o encontrada.");
+      const parsedSlots = JSON.parse(page.slotsJson || "[]");
+      const slotNumbers = new Set(
+        parsedSlots.map((sl) => sl.stickerNumber).filter((n) => typeof n === "number")
+      );
+      const pageStickerIds = page.album.stickers.filter((s) => s.pageId === page.id || slotNumbers.has(s.number)).map((s) => s.id);
+      if (pageStickerIds.length === 0) {
+        throw new Error("EMPTY:Esta p\xE1gina n\xE3o possui figurinhas cadastradas.");
+      }
+      const existingClaim = await tx.pageRewardClaim.findUnique({
+        where: { userId_pageId: { userId, pageId: page.id } }
+      });
+      if (existingClaim) {
+        throw new Error("CLAIMED:Voc\xEA j\xE1 resgatou a recompensa desta p\xE1gina.");
+      }
+      const pastedCount = await tx.userSticker.count({
+        where: {
+          userId,
+          stickerId: { in: pageStickerIds },
+          quantity: { gt: 0 },
+          pasted: true
+        }
+      });
+      if (pastedCount < pageStickerIds.length) {
+        throw new Error("INCOMPLETE:Cole todas as figurinhas desta p\xE1gina antes de resgatar a premia\xE7\xE3o.");
+      }
+      const rewardCoins = Math.max(0, page.completionReward);
+      await tx.pageRewardClaim.create({
+        data: { userId, pageId: page.id, rewardCoins }
+      });
+      let coins = 0;
+      if (rewardCoins > 0) {
+        const updatedUser = await tx.user.update({
+          where: { id: userId },
+          data: { coins: { increment: rewardCoins } },
+          select: { coins: true }
+        });
+        coins = updatedUser.coins;
+        await tx.coinTransaction.create({
+          data: {
+            userId,
+            amount: rewardCoins,
+            type: "PAGE_REWARD",
+            description: `P\xE1gina ${page.pageNumber} completa (${page.title}) \u2014 ${page.album.name}`
+          }
+        });
+      } else {
+        const u = await tx.user.findUnique({ where: { id: userId }, select: { coins: true } });
+        coins = u?.coins ?? 0;
+      }
+      return { rewardCoins, coins };
+    });
+    return res.json(result);
+  } catch (err) {
+    const msg = String(err?.message || "");
+    if (msg.includes(":")) return res.status(400).json({ error: msg.split(":").slice(1).join(":") });
+    console.error("Claim page reward error:", err);
+    return res.status(500).json({ error: "Erro ao resgatar recompensa da p\xE1gina." });
+  }
+});
 var albums_default = router4;
 
 // server/routes/packs.ts
@@ -43173,14 +43286,14 @@ router5.get("/store", requireAuth, async (req, res) => {
         where: { active: true },
         orderBy: { price: "asc" },
         include: {
-          album: { select: { id: true, name: true, slug: true } }
+          album: { select: { id: true, name: true, slug: true, coverUrl: true } }
         }
       }),
       prisma.userPack.findMany({
         where: { userId: req.user.id, quantity: { gt: 0 } },
         include: {
           packType: {
-            include: { album: { select: { id: true, name: true } } }
+            include: { album: { select: { id: true, name: true, coverUrl: true } } }
           }
         }
       }),
@@ -43378,10 +43491,13 @@ var packs_default = router5;
 
 // server/routes/market.ts
 var import_express6 = __toESM(require_express2(), 1);
+var import_bcryptjs2 = __toESM(require_bcryptjs(), 1);
 var router6 = (0, import_express6.Router)();
 var listStickerSchema = external_exports.object({
   stickerId: external_exports.string().min(1),
-  price: external_exports.number().int().min(5).max(5e4)
+  price: external_exports.number().int().min(5).max(5e4),
+  confirmUnique: external_exports.boolean().optional(),
+  password: external_exports.string().optional()
 });
 var listPackSchema = external_exports.object({
   packTypeId: external_exports.string().min(1),
@@ -43389,7 +43505,9 @@ var listPackSchema = external_exports.object({
 });
 var quickSellSchema = external_exports.object({
   stickerId: external_exports.string().min(1),
-  quantity: external_exports.number().int().min(1).max(50).default(1)
+  quantity: external_exports.number().int().min(1).max(50).default(1),
+  confirmUnique: external_exports.boolean().optional(),
+  password: external_exports.string().optional()
 });
 router6.get("/listings", requireAuth, async (req, res) => {
   try {
@@ -43423,7 +43541,7 @@ router6.get("/listings", requireAuth, async (req, res) => {
         }
       });
     }
-    const [activeListings, myListings, myDuplicates, myPacks, config, albums] = await Promise.all([
+    const [activeListings, myListings, myAllStickers, myPacks, config, albums] = await Promise.all([
       prisma.marketListing.findMany({
         where: {
           status: "ACTIVE",
@@ -43448,7 +43566,7 @@ router6.get("/listings", requireAuth, async (req, res) => {
         }
       }),
       prisma.userSticker.findMany({
-        where: { userId, quantity: { gte: 2 } },
+        where: { userId, quantity: { gte: 1 } },
         include: {
           sticker: { include: { album: { select: { id: true, name: true } } } }
         },
@@ -43465,12 +43583,18 @@ router6.get("/listings", requireAuth, async (req, res) => {
         select: { id: true, name: true }
       })
     ]);
+    const myDuplicates = myAllStickers.filter((s) => s.quantity >= 2);
     return res.json({
       listings: activeListings,
       myListings,
       myDuplicates: myDuplicates.map((d) => ({
         ...d,
         availableDuplicates: d.quantity - 1
+      })),
+      myStickers: myAllStickers.map((d) => ({
+        ...d,
+        availableDuplicates: Math.max(0, d.quantity - 1),
+        isUnique: d.quantity === 1
       })),
       myPacks,
       albums,
@@ -43488,15 +43612,42 @@ router6.post("/list-sticker", requireAuth, async (req, res) => {
     if (!parsed.success) {
       return res.status(400).json({ error: "Informe uma figurinha v\xE1lida e pre\xE7o entre 5 e 50.000 moedas." });
     }
-    const { stickerId, price } = parsed.data;
+    const { stickerId, price, confirmUnique, password } = parsed.data;
     const userId = req.user.id;
     const listing = await prisma.$transaction(async (tx) => {
-      const dec = await tx.userSticker.updateMany({
-        where: { userId, stickerId, quantity: { gte: 2 } },
-        data: { quantity: { decrement: 1 } }
+      const own = await tx.userSticker.findUnique({
+        where: { userId_stickerId: { userId, stickerId } }
       });
-      if (dec.count === 0) {
-        throw new Error("NO_DUP:Voc\xEA precisa ter figurinha repetida (2 ou mais c\xF3pias) para anunciar no mercado.");
+      if (!own || own.quantity < 1) {
+        throw new Error("NO_STICKER:Voc\xEA n\xE3o possui esta figurinha para anunciar.");
+      }
+      if (own.quantity === 1) {
+        if (!confirmUnique || !password) {
+          throw new Error("UNIQUE_CONFIRM:Esta \xE9 sua \xFAnica c\xF3pia! Confirme com sua senha para anunciar.");
+        }
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { passwordHash: true }
+        });
+        const ok = user ? await import_bcryptjs2.default.compare(password, user.passwordHash) : false;
+        if (!ok) {
+          throw new Error("BAD_PASSWORD:Senha incorreta. Venda de carta \xFAnica cancelada.");
+        }
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: 1 },
+          data: { quantity: 0, pasted: false }
+        });
+        if (dec.count === 0) {
+          throw new Error("NO_STICKER:N\xE3o foi poss\xEDvel atualizar seu invent\xE1rio.");
+        }
+      } else {
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: { gte: 2 } },
+          data: { quantity: { decrement: 1 } }
+        });
+        if (dec.count === 0) {
+          throw new Error("NO_DUP:Voc\xEA n\xE3o possui c\xF3pias suficientes para anunciar.");
+        }
       }
       return tx.marketListing.create({
         data: {
@@ -43512,7 +43663,8 @@ router6.post("/list-sticker", requireAuth, async (req, res) => {
     return res.status(201).json({ listing });
   } catch (err) {
     const msg = String(err?.message || "");
-    if (msg.startsWith("NO_DUP:")) return res.status(400).json({ error: msg.slice(7) });
+    if (msg.startsWith("BAD_PASSWORD:")) return res.status(401).json({ error: msg.slice(13) });
+    if (msg.includes(":")) return res.status(400).json({ error: msg.split(":").slice(1).join(":") });
     console.error("List sticker error:", err);
     return res.status(500).json({ error: "Erro ao anunciar figurinha." });
   }
@@ -43684,20 +43836,48 @@ router6.post("/quick-sell", requireAuth, async (req, res) => {
     if (!parsed.success) {
       return res.status(400).json({ error: "Dados inv\xE1lidos para venda r\xE1pida." });
     }
-    const { stickerId, quantity } = parsed.data;
+    const { stickerId, quantity, confirmUnique, password } = parsed.data;
     const userId = req.user.id;
     const result = await prisma.$transaction(async (tx) => {
-      const [config, sticker] = await Promise.all([
+      const [config, sticker, own] = await Promise.all([
         tx.siteConfig.findUnique({ where: { id: 1 } }),
-        tx.sticker.findUnique({ where: { id: stickerId } })
+        tx.sticker.findUnique({ where: { id: stickerId } }),
+        tx.userSticker.findUnique({
+          where: { userId_stickerId: { userId, stickerId } }
+        })
       ]);
       if (!sticker) throw new Error("NOT_FOUND:Figurinha n\xE3o encontrada.");
-      const dec = await tx.userSticker.updateMany({
-        where: { userId, stickerId, quantity: { gte: quantity + 1 } },
-        data: { quantity: { decrement: quantity } }
-      });
-      if (dec.count === 0) {
-        throw new Error("NO_DUP:Voc\xEA n\xE3o possui c\xF3pias repetidas suficientes desta figurinha.");
+      if (!own || own.quantity < quantity) {
+        throw new Error("NO_DUP:Voc\xEA n\xE3o possui c\xF3pias suficientes desta figurinha.");
+      }
+      const willEmpty = own.quantity - quantity <= 0;
+      if (willEmpty) {
+        if (!confirmUnique || !password) {
+          throw new Error("UNIQUE_CONFIRM:Esta \xE9 sua \xFAnica c\xF3pia! Confirme com sua senha para vender.");
+        }
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { passwordHash: true }
+        });
+        const ok = user ? await import_bcryptjs2.default.compare(password, user.passwordHash) : false;
+        if (!ok) {
+          throw new Error("BAD_PASSWORD:Senha incorreta. Venda de carta \xFAnica cancelada.");
+        }
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: { gte: quantity } },
+          data: { quantity: { decrement: quantity }, pasted: false }
+        });
+        if (dec.count === 0) {
+          throw new Error("NO_DUP:Voc\xEA n\xE3o possui c\xF3pias suficientes desta figurinha.");
+        }
+      } else {
+        const dec = await tx.userSticker.updateMany({
+          where: { userId, stickerId, quantity: { gte: quantity + 1 } },
+          data: { quantity: { decrement: quantity } }
+        });
+        if (dec.count === 0) {
+          throw new Error("NO_DUP:Voc\xEA n\xE3o possui c\xF3pias repetidas suficientes desta figurinha.");
+        }
       }
       const values = config ? JSON.parse(config.quickSellValuesJson) : {};
       const unitValue = values[sticker.rarity] ?? 20;
@@ -43720,6 +43900,7 @@ router6.post("/quick-sell", requireAuth, async (req, res) => {
     return res.json(result);
   } catch (err) {
     const msg = String(err?.message || "");
+    if (msg.startsWith("BAD_PASSWORD:")) return res.status(401).json({ error: msg.slice(13) });
     if (msg.includes(":")) return res.status(400).json({ error: msg.split(":").slice(1).join(":") });
     console.error("Quick sell error:", err);
     return res.status(500).json({ error: "Erro na venda r\xE1pida." });
@@ -43743,7 +43924,7 @@ var createTradeSchema = external_exports.object({
 router7.get("/", requireAuth, async (req, res) => {
   try {
     const userId = req.user.id;
-    const [trades, allStickers, traders, myDuplicates] = await Promise.all([
+    const [trades, allStickers, traders, myDuplicates, friendships] = await Promise.all([
       prisma.tradeOffer.findMany({
         where: {
           OR: [{ proposerId: userId }, { recipientId: userId }]
@@ -43763,6 +43944,7 @@ router7.get("/", requireAuth, async (req, res) => {
           id: true,
           name: true,
           username: true,
+          friendTag: true,
           team: true,
           userStickers: {
             where: { quantity: { gte: 2 } },
@@ -43777,8 +43959,19 @@ router7.get("/", requireAuth, async (req, res) => {
         include: {
           sticker: { include: { album: { select: { id: true, name: true } } } }
         }
+      }),
+      prisma.friendship.findMany({
+        where: {
+          status: "ACCEPTED",
+          OR: [{ requesterId: userId }, { addresseeId: userId }]
+        },
+        select: { requesterId: true, addresseeId: true }
       })
     ]);
+    const friendIds = friendships.map(
+      (f) => f.requesterId === userId ? f.addresseeId : f.requesterId
+    );
+    const friendSet = new Set(friendIds);
     const stickerMap = new Map(allStickers.map((s) => [s.id, s]));
     const enrich = (jsonStr) => {
       const items = JSON.parse(jsonStr);
@@ -43811,13 +44004,16 @@ router7.get("/", requireAuth, async (req, res) => {
     return res.json({
       incoming: formattedTrades.filter((t) => t.recipientId === userId),
       outgoing: formattedTrades.filter((t) => t.proposerId === userId),
+      friendIds,
       availableTradeStickers: Array.from(availableMap.values()).sort(
         (a, b) => (a.sticker.number || 0) - (b.sticker.number || 0)
       ),
-      traders: traders.filter((u) => u.userStickers.length > 0).map((u) => ({
+      traders: traders.filter((u) => u.userStickers.length > 0 || friendSet.has(u.id)).map((u) => ({
         id: u.id,
         name: u.name,
         username: u.username,
+        friendTag: u.friendTag,
+        isFriend: friendSet.has(u.id),
         team: u.team,
         duplicates: u.userStickers.map((us) => ({
           stickerId: us.stickerId,
@@ -44088,6 +44284,7 @@ router8.get("/public/:username", async (req, res) => {
         id: true,
         name: true,
         username: true,
+        friendTag: true,
         createdAt: true,
         team: true,
         competitionScores: {
@@ -44264,7 +44461,7 @@ var promos_default = router9;
 
 // server/routes/admin.ts
 var import_express10 = __toESM(require_express2(), 1);
-var import_bcryptjs2 = __toESM(require_bcryptjs(), 1);
+var import_bcryptjs3 = __toESM(require_bcryptjs(), 1);
 
 // server/lib/upload.ts
 var import_multer = __toESM(require_multer(), 1);
@@ -44688,7 +44885,7 @@ router10.post("/users/:id/reset-password", async (req, res) => {
     if (newPassword.length < 6) {
       return res.status(400).json({ error: "A nova senha deve ter pelo menos 6 caracteres." });
     }
-    const passwordHash = await import_bcryptjs2.default.hash(newPassword, 10);
+    const passwordHash = await import_bcryptjs3.default.hash(newPassword, 10);
     const target = await prisma.user.update({
       where: { id: targetId },
       data: { passwordHash },
@@ -44728,6 +44925,43 @@ router10.post("/users/:id/coins", async (req, res) => {
   } catch (err) {
     console.error("Grant coins error:", err);
     return res.status(500).json({ error: "Erro ao ajustar moedas do usu\xE1rio." });
+  }
+});
+router10.post("/users/:id/reset-album", async (req, res) => {
+  try {
+    const userId = String(req.params.id);
+    const albumId = typeof req.body?.albumId === "string" && req.body.albumId !== "ALL" ? req.body.albumId : null;
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true } });
+    if (!target) return res.status(404).json({ error: "Usu\xE1rio n\xE3o encontrado." });
+    await prisma.$transaction(async (tx) => {
+      if (albumId) {
+        const stickers = await tx.sticker.findMany({ where: { albumId }, select: { id: true } });
+        const pages = await tx.albumPage.findMany({ where: { albumId }, select: { id: true } });
+        const stickerIds = stickers.map((s) => s.id);
+        const pageIds = pages.map((p) => p.id);
+        if (stickerIds.length > 0) {
+          await tx.userSticker.deleteMany({ where: { userId, stickerId: { in: stickerIds } } });
+        }
+        await tx.albumRewardClaim.deleteMany({ where: { userId, albumId } });
+        if (pageIds.length > 0) {
+          await tx.pageRewardClaim.deleteMany({ where: { userId, pageId: { in: pageIds } } });
+        }
+      } else {
+        await tx.userSticker.deleteMany({ where: { userId } });
+        await tx.albumRewardClaim.deleteMany({ where: { userId } });
+        await tx.pageRewardClaim.deleteMany({ where: { userId } });
+      }
+    });
+    await logActivity(
+      req,
+      req.user.id,
+      "ADMIN_ACTION",
+      `Zerou \xE1lbum${albumId ? ` (${albumId})` : "s"} de @${target.username}`
+    );
+    return res.json({ ok: true, message: `\xC1lbum de @${target.username} zerado com sucesso!` });
+  } catch (err) {
+    console.error("Reset user album error:", err);
+    return res.status(500).json({ error: "Erro ao zerar \xE1lbum do usu\xE1rio." });
   }
 });
 router10.get("/audit/logs", async (req, res) => {
@@ -44950,7 +45184,7 @@ async function syncStickersWithPageSlots(albumId, pageId, slots) {
 }
 router10.post("/album-pages", async (req, res) => {
   try {
-    const { albumId, pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, slots } = req.body;
+    const { albumId, pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, completionReward, slots } = req.body;
     if (!albumId || !title?.trim()) {
       return res.status(400).json({ error: "\xC1lbum e t\xEDtulo da p\xE1gina s\xE3o obrigat\xF3rios." });
     }
@@ -44976,6 +45210,7 @@ router10.post("/album-pages", async (req, res) => {
         bgColor: bgColor || "#FAF6EB",
         bgOpacity: Number(bgOpacity ?? 22),
         themeStyle: themeStyle || "EDITORIAL",
+        completionReward: Math.max(0, Number(completionReward ?? 100)),
         slotsJson: JSON.stringify(defaultSlots)
       }
     });
@@ -44992,7 +45227,7 @@ router10.post("/album-pages", async (req, res) => {
 router10.put("/album-pages/:id", async (req, res) => {
   try {
     const id = String(req.params.id);
-    const { pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, slots } = req.body;
+    const { pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, completionReward, slots } = req.body;
     const page = await prisma.albumPage.update({
       where: { id },
       data: {
@@ -45003,6 +45238,7 @@ router10.put("/album-pages/:id", async (req, res) => {
         ...bgColor !== void 0 ? { bgColor: String(bgColor) } : {},
         ...bgOpacity !== void 0 ? { bgOpacity: Number(bgOpacity) } : {},
         ...themeStyle !== void 0 ? { themeStyle: String(themeStyle) } : {},
+        ...completionReward !== void 0 ? { completionReward: Math.max(0, Number(completionReward)) } : {},
         ...slots !== void 0 ? { slotsJson: JSON.stringify(slots) } : {}
       }
     });
@@ -46160,8 +46396,233 @@ router10.post("/cleanup-data", async (req, res) => {
 });
 var admin_default = router10;
 
+// server/routes/friends.ts
+var import_express11 = __toESM(require_express2(), 1);
+var router11 = (0, import_express11.Router)();
+function generateTag() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let suffix = "";
+  for (let i = 0; i < 6; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `FUT-${suffix}`;
+}
+async function ensureUserFriendTag(userId) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { friendTag: true }
+  });
+  if (user?.friendTag) return user.friendTag;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = generateTag();
+    try {
+      const updated = await prisma.user.update({
+        where: { id: userId },
+        data: { friendTag: candidate },
+        select: { friendTag: true }
+      });
+      if (updated.friendTag) return updated.friendTag;
+    } catch {
+    }
+  }
+  const fallback = `FUT-${userId.slice(-6).toUpperCase()}`;
+  await prisma.user.update({ where: { id: userId }, data: { friendTag: fallback } });
+  return fallback;
+}
+router11.get("/", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const myTag = await ensureUserFriendTag(userId);
+    const [friendships, stickerStats] = await Promise.all([
+      prisma.friendship.findMany({
+        where: {
+          OR: [{ requesterId: userId }, { addresseeId: userId }]
+        },
+        orderBy: { updatedAt: "desc" },
+        include: {
+          requester: {
+            select: {
+              id: true,
+              name: true,
+              username: true,
+              friendTag: true,
+              team: true
+            }
+          },
+          addressee: {
+            select: {
+              id: true,
+              name: true,
+              username: true,
+              friendTag: true,
+              team: true
+            }
+          }
+        }
+      }),
+      prisma.userSticker.groupBy({
+        by: ["userId"],
+        where: { quantity: { gt: 0 } },
+        _count: { stickerId: true }
+      })
+    ]);
+    const stickerCountMap = new Map(stickerStats.map((s) => [s.userId, s._count.stickerId]));
+    const accepted = friendships.filter((f) => f.status === "ACCEPTED").map((f) => {
+      const friend = f.requesterId === userId ? f.addressee : f.requester;
+      return {
+        friendshipId: f.id,
+        id: friend.id,
+        name: friend.name,
+        username: friend.username,
+        friendTag: friend.friendTag,
+        team: friend.team,
+        uniqueStickersCount: stickerCountMap.get(friend.id) ?? 0
+      };
+    });
+    const incomingRequests = friendships.filter((f) => f.status === "PENDING" && f.addresseeId === userId).map((f) => ({
+      friendshipId: f.id,
+      createdAt: f.createdAt,
+      user: f.requester
+    }));
+    const outgoingRequests = friendships.filter((f) => f.status === "PENDING" && f.requesterId === userId).map((f) => ({
+      friendshipId: f.id,
+      createdAt: f.createdAt,
+      user: f.addressee
+    }));
+    return res.json({
+      myTag,
+      friends: accepted,
+      incomingRequests,
+      outgoingRequests
+    });
+  } catch (err) {
+    console.error("Friends list error:", err);
+    return res.status(500).json({ error: "Erro ao carregar grupo de amigos." });
+  }
+});
+router11.post("/request", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const raw = String(req.body?.tagOrUsername || "").trim();
+    if (!raw) {
+      return res.status(400).json({ error: "Informe a TAG ou @usuario do jogador." });
+    }
+    const cleaned = raw.replace(/^@/, "");
+    const target = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { friendTag: { equals: cleaned, mode: "insensitive" } },
+          { username: { equals: cleaned, mode: "insensitive" } }
+        ]
+      },
+      select: { id: true, name: true, username: true, friendTag: true }
+    });
+    if (!target) {
+      return res.status(404).json({ error: "Nenhum jogador encontrado com esta TAG ou @usu\xE1rio." });
+    }
+    if (target.id === userId) {
+      return res.status(400).json({ error: "Voc\xEA n\xE3o pode adicionar a si mesmo como amigo." });
+    }
+    const existing = await prisma.friendship.findFirst({
+      where: {
+        OR: [
+          { requesterId: userId, addresseeId: target.id },
+          { requesterId: target.id, addresseeId: userId }
+        ]
+      }
+    });
+    if (existing) {
+      if (existing.status === "ACCEPTED") {
+        return res.status(400).json({ error: `@${target.username} j\xE1 faz parte do seu Grupo de Amigos.` });
+      }
+      if (existing.status === "PENDING") {
+        if (existing.requesterId === target.id && existing.addresseeId === userId) {
+          await prisma.friendship.update({
+            where: { id: existing.id },
+            data: { status: "ACCEPTED" }
+          });
+          return res.json({ ok: true, autoAccepted: true, message: `Amizade com @${target.username} aceita!` });
+        }
+        return res.status(400).json({ error: `J\xE1 existe uma solicita\xE7\xE3o pendente para @${target.username}.` });
+      }
+      await prisma.friendship.update({
+        where: { id: existing.id },
+        data: { requesterId: userId, addresseeId: target.id, status: "PENDING" }
+      });
+      return res.json({ ok: true, message: `Solicita\xE7\xE3o de amizade enviada para @${target.username}!` });
+    }
+    await prisma.friendship.create({
+      data: {
+        requesterId: userId,
+        addresseeId: target.id,
+        status: "PENDING"
+      }
+    });
+    return res.status(201).json({
+      ok: true,
+      message: `Solicita\xE7\xE3o de amizade enviada para @${target.username}!`
+    });
+  } catch (err) {
+    console.error("Friend request error:", err);
+    return res.status(500).json({ error: "Erro ao enviar solicita\xE7\xE3o de amizade." });
+  }
+});
+router11.post("/:id/accept", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const id = String(req.params.id);
+    const upd = await prisma.friendship.updateMany({
+      where: { id, addresseeId: userId, status: "PENDING" },
+      data: { status: "ACCEPTED" }
+    });
+    if (upd.count === 0) {
+      return res.status(404).json({ error: "Solicita\xE7\xE3o de amizade n\xE3o encontrada." });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Accept friend error:", err);
+    return res.status(500).json({ error: "Erro ao aceitar amizade." });
+  }
+});
+router11.post("/:id/reject", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const id = String(req.params.id);
+    const del = await prisma.friendship.deleteMany({
+      where: { id, addresseeId: userId, status: "PENDING" }
+    });
+    if (del.count === 0) {
+      return res.status(404).json({ error: "Solicita\xE7\xE3o n\xE3o encontrada." });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Reject friend error:", err);
+    return res.status(500).json({ error: "Erro ao recusar solicita\xE7\xE3o." });
+  }
+});
+router11.delete("/:id", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const id = String(req.params.id);
+    const del = await prisma.friendship.deleteMany({
+      where: {
+        id,
+        OR: [{ requesterId: userId }, { addresseeId: userId }]
+      }
+    });
+    if (del.count === 0) {
+      return res.status(404).json({ error: "V\xEDnculo de amizade n\xE3o encontrado." });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Remove friend error:", err);
+    return res.status(500).json({ error: "Erro ao remover amigo." });
+  }
+});
+var friends_default = router11;
+
 // server/index.ts
-var app = (0, import_express11.default)();
+var app = (0, import_express12.default)();
 var PORT = Number(process.env.PORT || 4e3);
 app.use(
   (0, import_cors.default)({
@@ -46169,11 +46630,11 @@ app.use(
     credentials: true
   })
 );
-app.use(import_express11.default.json({ limit: "5mb" }));
+app.use(import_express12.default.json({ limit: "5mb" }));
 app.use((0, import_cookie_parser.default)());
 app.use(attachUser);
-app.use("/uploads", import_express11.default.static(import_path2.default.resolve(process.cwd(), "public", "uploads")));
-app.use("/assets", import_express11.default.static(import_path2.default.resolve(process.cwd(), "public", "assets")));
+app.use("/uploads", import_express12.default.static(import_path2.default.resolve(process.cwd(), "public", "uploads")));
+app.use("/assets", import_express12.default.static(import_path2.default.resolve(process.cwd(), "public", "assets")));
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, app: "Almanaque Fut API", time: (/* @__PURE__ */ new Date()).toISOString() });
 });
@@ -46187,9 +46648,10 @@ app.use("/api/trades", trades_default);
 app.use("/api/team", team_default);
 app.use("/api/promos", promos_default);
 app.use("/api/admin", admin_default);
+app.use("/api/friends", friends_default);
 var distDir = import_path2.default.resolve(process.cwd(), "dist");
 if (import_fs2.default.existsSync(distDir)) {
-  app.use(import_express11.default.static(distDir));
+  app.use(import_express12.default.static(distDir));
   app.get("*", (req, res, next) => {
     if (req.path.startsWith("/api/") || req.path.startsWith("/uploads/")) return next();
     res.sendFile(import_path2.default.join(distDir, "index.html"));

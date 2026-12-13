@@ -344,12 +344,22 @@ export const StickerCard: React.FC<StickerCardProps> = ({
               {isLegendary && <Zap className="w-3 h-3 text-[#F9C80E] shrink-0" />}
             </div>
             <div className="flex items-center justify-between mt-0.5 gap-1">
-              <span
-                className="inline-block px-1.5 py-[1px] rounded text-[8px] font-extrabold tracking-wider uppercase shrink-0"
-                style={{ backgroundColor: meta.badgeBg, color: meta.badgeText }}
-              >
-                {meta.shortLabel}
-              </span>
+              <div className="flex items-center gap-1 min-w-0">
+                <span
+                  className="inline-block px-1.5 py-[1px] rounded text-[8px] font-extrabold tracking-wider uppercase shrink-0"
+                  style={{ backgroundColor: meta.badgeBg, color: meta.badgeText }}
+                >
+                  {meta.shortLabel}
+                </span>
+                {typeof sticker.globalFoundCount === 'number' && !seamless && (
+                  <span
+                    className="text-[8px] sm:text-[9px] font-extrabold opacity-75 shrink-0"
+                    title={`${sticker.globalFoundCount} cópia(s) encontrada(s) por ${sticker.globalOwnersCount ?? 0} jogador(es)`}
+                  >
+                    • {sticker.globalFoundCount} achada{sticker.globalFoundCount === 1 ? '' : 's'}
+                  </span>
+                )}
+              </div>
               {size === 'lg' && sticker.description && (
                 <span className="text-[10px] opacity-80 truncate">{sticker.description}</span>
               )}

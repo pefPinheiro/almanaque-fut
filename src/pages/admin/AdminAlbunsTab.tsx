@@ -61,6 +61,7 @@ export const AdminAlbunsTab: React.FC = () => {
   const [pgBgColor, setPgBgColor] = useState('#FAF6EB');
   const [pgBgOpacity, setPgBgOpacity] = useState(22);
   const [pgTheme, setPgTheme] = useState('EDITORIAL');
+  const [pgReward, setPgReward] = useState(100);
 
   // Active page's live editable slots
   const [draftSlots, setDraftSlots] = useState<AlbumSlotConfig[]>([]);
@@ -426,6 +427,7 @@ export const AdminAlbunsTab: React.FC = () => {
     setPgBgColor('#FAF6EB');
     setPgBgOpacity(22);
     setPgTheme('EDITORIAL');
+    setPgReward(100);
   };
 
   const handleSavePageMeta = async (e: React.FormEvent) => {
@@ -441,6 +443,7 @@ export const AdminAlbunsTab: React.FC = () => {
         bgColor: pgBgColor,
         bgOpacity: Number(pgBgOpacity),
         themeStyle: pgTheme,
+        completionReward: Math.max(0, Number(pgReward)),
       };
       if (editingPageId) {
         await api(`/api/admin/album-pages/${editingPageId}`, { method: 'PUT', body: JSON.stringify(payload) });
@@ -886,6 +889,7 @@ export const AdminAlbunsTab: React.FC = () => {
                         setPgBgColor(selectedPage.bgColor);
                         setPgBgOpacity(selectedPage.bgOpacity);
                         setPgTheme(selectedPage.themeStyle);
+                        setPgReward(selectedPage.completionReward ?? 100);
                       }}
                       className="px-3 py-1.5 rounded-xl border-2 border-[#111315] bg-white hover:bg-[#F9C80E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
                       title="Editar fundo e título da página"
@@ -1253,6 +1257,10 @@ export const AdminAlbunsTab: React.FC = () => {
                 <option value="GRAFITE">Grafite Urbano</option>
                 <option value="NOITE">Noite / Gala</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-extrabold uppercase mb-1">Premiação Página (moedas)</label>
+              <input type="number" min={0} value={pgReward} onChange={(e) => setPgReward(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-xs font-extrabold" />
             </div>
             <div className="sm:col-span-2">
               <ImageUploaderField label="Imagem de Fundo da Página" value={pgBgImage} onChange={setPgBgImage} enableGallery />

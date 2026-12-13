@@ -16,6 +16,12 @@ import {
   Layers,
   Puzzle,
   Eye,
+  Search,
+  Package,
+  ArrowRight,
+  Lock,
+  AlertTriangle,
+  Globe,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../context/AppContext';
@@ -57,14 +63,19 @@ export const AlbunsPage: React.FC = () => {
   const [slots, setSlots] = useState<Sticker[]>([]);
   const [filterOwn, setFilterOwn] = useState<'ALL' | 'OWNED' | 'MISSING' | 'DUP'>('ALL');
   const [filterRarity, setFilterRarity] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [inspecting, setInspecting] = useState<Sticker | null>(null);
+  const [searchingSticker, setSearchingSticker] = useState<Sticker | null>(null);
   const [showSinglePart, setShowSinglePart] = useState(false);
   const [bookReaderOpen, setBookReaderOpen] = useState(false);
   const [gridPage, setGridPage] = useState(1);
   const [pastingId, setPastingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
+  const [claimingPage, setClaimingPage] = useState(false);
   const [quickSelling, setQuickSelling] = useState(false);
+  const [uniqueSellTarget, setUniqueSellTarget] = useState<Sticker | null>(null);
+  const [uniqueSellPassword, setUniqueSellPassword] = useState('');
 
   const loadAlbums = async () => {
     try {
@@ -173,17 +184,56 @@ export const AlbunsPage: React.FC = () => {
     }
   };
 
-  const handleQuickSell = async (sticker: Sticker) => {
+  const handleClaimPageReward = async (pageId: string) => {
+    if (!activeAlbum) return;
+    setClaimingPage(true);
+    try {
+      const res = await api<{ rewardCoins: number; coins: number }>(
+        `/api/albums/${activeAlbum.id}/pages/${pageId}/claim-reward`,
+        { method: 'POST' }
+      );
+      updateCoins(res.coins);
+      confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
+      notify(`Página completa! Você resgatou +${res.rewardCoins} ${config?.currencySymbol || 'FUT'}!`);
+      await Promise.all([loadAlbums(), loadAlbumDetail(activeAlbum.id, true)]);
+    } catch (err: any) {
+      notify(err.message || 'Erro ao resgatar prêmio da página.', 'error');
+    } finally {
+      setClaimingPage(false);
+    }
+  };
+
+  const handleGoToUnpastedPage = () => {
+    const idx = pages.findIndex((p) => (p.unpastedCount || 0) > 0);
+    if (idx >= 0) {
+      setViewAllPages(false);
+      setFilterOwn('ALL');
+      setFilterRarity('ALL');
+      setSearchQuery('');
+      setActivePageIndex(idx);
+    } else {
+      setViewAllPages(true);
+    }
+  };
+
+  const handleQuickSell = async (sticker: Sticker, password?: string) => {
     setQuickSelling(true);
     try {
+      const isUnique = (sticker.quantity ?? 0) <= 1;
       const res = await api<{ earned: number; coins: number }>('/api/market/quick-sell', {
         method: 'POST',
-        body: JSON.stringify({ stickerId: sticker.id, quantity: 1 }),
+        body: JSON.stringify({
+          stickerId: sticker.id,
+          quantity: 1,
+          ...(isUnique ? { confirmUnique: true, password } : {}),
+        }),
       });
       updateCoins(res.coins);
       notify(`Venda rápida concluída! +${res.earned} ${config?.currencySymbol || 'FUT'}.`);
       setInspecting(null);
-      await Promise.all([loadAlbums(), loadAlbumDetail(selectedAlbumId), refreshMe()]);
+      setUniqueSellTarget(null);
+      setUniqueSellPassword('');
+      await Promise.all([loadAlbums(), loadAlbumDetail(selectedAlbumId, true), refreshMe()]);
     } catch (err: any) {
       notify(err.message || 'Erro na venda rápida.', 'error');
     } finally {
@@ -199,14 +249,20 @@ export const AlbunsPage: React.FC = () => {
   }, [slots]);
 
   const filteredSlots = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase().replace(/^#/, '');
     return slots.filter((s) => {
       if (filterOwn === 'OWNED' && !s.pasted) return false;
       if (filterOwn === 'MISSING' && s.owned) return false;
       if (filterOwn === 'DUP' && (s.quantity ?? 0) < 2) return false;
       if (filterRarity !== 'ALL' && s.rarity !== filterRarity) return false;
+      if (q) {
+        const numMatch = String(s.number).padStart(2, '0').includes(q) || String(s.number) === q;
+        const nameMatch = s.name.toLowerCase().includes(q) || (s.category || '').toLowerCase().includes(q);
+        if (!numMatch && !nameMatch) return false;
+      }
       return true;
     });
-  }, [slots, filterOwn, filterRarity]);
+  }, [slots, filterOwn, filterRarity, searchQuery]);
 
   const GRID_PAGE_SIZE = 12;
   const gridTotalPages = Math.max(1, Math.ceil(filteredSlots.length / GRID_PAGE_SIZE));
@@ -217,10 +273,10 @@ export const AlbunsPage: React.FC = () => {
 
   useEffect(() => {
     setGridPage(1);
-  }, [filterOwn, filterRarity, selectedAlbumId, viewAllPages]);
+  }, [filterOwn, filterRarity, searchQuery, selectedAlbumId, viewAllPages]);
 
   const currentPage: AlbumPage | null = pages[activePageIndex] || null;
-  const hasFilters = filterOwn !== 'ALL' || filterRarity !== 'ALL';
+  const hasFilters = filterOwn !== 'ALL' || filterRarity !== 'ALL' || searchQuery.trim() !== '';
   const useFreeformCanvas = !viewAllPages && !hasFilters && Boolean(currentPage?.slots && currentPage.slots.length > 0);
 
   // Build composite groups & standalone slots for the freeform spread canvas
@@ -427,16 +483,26 @@ export const AlbunsPage: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-2">
                 {(activeAlbum.unpastedCount || 0) > 0 && (
-                  <button
-                    onClick={handlePasteAll}
-                    disabled={pastingId === 'ALL'}
-                    className="comic-btn bg-[#0E7C3A] text-white font-display text-base px-4 py-2 rounded-xl inline-flex items-center gap-1.5 cursor-pointer animate-pulse"
-                  >
-                    <Zap className="w-4 h-4 text-[#F9C80E]" />
-                    {pastingId === 'ALL'
-                      ? 'COLANDO...'
-                      : `COLAR TODAS (${activeAlbum.unpastedCount})`}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleGoToUnpastedPage}
+                      className="comic-btn bg-[#F9C80E] text-[#111315] font-display text-sm sm:text-base px-4 py-2 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                      IR PARA PÁGINA P/ COLAR
+                    </button>
+                    <button
+                      onClick={handlePasteAll}
+                      disabled={pastingId === 'ALL'}
+                      className="comic-btn bg-[#0E7C3A] text-white font-display text-base px-4 py-2 rounded-xl inline-flex items-center gap-1.5 cursor-pointer animate-pulse"
+                    >
+                      <Zap className="w-4 h-4 text-[#F9C80E]" />
+                      {pastingId === 'ALL'
+                        ? 'COLANDO...'
+                        : `COLAR TODAS (${activeAlbum.unpastedCount})`}
+                    </button>
+                  </>
                 )}
 
                 {activeAlbum.isComplete && !activeAlbum.rewardClaimed ? (
@@ -486,6 +552,8 @@ export const AlbunsPage: React.FC = () => {
                     {pages.map((p, idx) => (
                       <option key={p.id} value={idx}>
                         Pág. {p.pageNumber} • {p.title}
+                        {(p.unpastedCount || 0) > 0 ? ` (${p.unpastedCount} p/ colar)` : ''}
+                        {p.isComplete ? ' ✓' : ''}
                       </option>
                     ))}
                   </select>
@@ -549,7 +617,17 @@ export const AlbunsPage: React.FC = () => {
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#111315]/45 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Procurar carta ou #..."
+                    className="pl-8 pr-3 py-1 rounded-lg border-2 border-[#111315] bg-white text-xs font-bold w-44 sm:w-52"
+                  />
+                </div>
                 <Filter className="w-4 h-4 text-[#111315]/50" />
                 <select
                   value={filterRarity}
@@ -610,22 +688,68 @@ export const AlbunsPage: React.FC = () => {
                 )}
               </div>
 
-              {!viewAllPages && pages.length > 1 && (
-                <div className="flex items-center gap-2">
-                  <button
-                    disabled={activePageIndex === 0}
-                    onClick={() => setActivePageIndex((i) => Math.max(0, i - 1))}
-                    className="comic-btn px-3 py-1.5 rounded-xl bg-white text-[#111315] text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" /> Anterior
-                  </button>
-                  <button
-                    disabled={activePageIndex >= pages.length - 1}
-                    onClick={() => setActivePageIndex((i) => Math.min(pages.length - 1, i + 1))}
-                    className="comic-btn px-3 py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-                  >
-                    Próxima <ChevronRight className="w-4 h-4" />
-                  </button>
+              {!viewAllPages && !hasFilters && currentPage && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Page completion reward status */}
+                  {(currentPage.totalStickers || 0) > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${
+                          pageDark
+                            ? 'bg-white/15 text-white border-white/25'
+                            : 'bg-white text-[#111315] border-[#111315]/20'
+                        }`}
+                      >
+                        Página: {currentPage.collectedCount ?? 0}/{currentPage.totalStickers ?? 0}
+                      </span>
+                      {currentPage.isComplete && !currentPage.rewardClaimed && (currentPage.completionReward ?? 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleClaimPageReward(currentPage.id)}
+                          disabled={claimingPage}
+                          className="comic-btn px-3 py-1.5 rounded-xl bg-[#0E7C3A] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer animate-pulse"
+                        >
+                          <Gift className="w-3.5 h-3.5 text-[#F9C80E]" />
+                          {claimingPage
+                            ? 'Resgatando...'
+                            : `Resgatar Página (+${currentPage.completionReward} ${currency})`}
+                        </button>
+                      )}
+                      {currentPage.rewardClaimed && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#0E7C3A] text-white text-[11px] font-extrabold inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Prêmio da Página Resgatado
+                        </span>
+                      )}
+                      {!currentPage.isComplete && (currentPage.completionReward ?? 0) > 0 && (
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                            pageDark ? 'text-[#F9C80E]' : 'text-[#0E7C3A]'
+                          }`}
+                        >
+                          Prêmio: +{currentPage.completionReward} {currency}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {pages.length > 1 && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        disabled={activePageIndex === 0}
+                        onClick={() => setActivePageIndex((i) => Math.max(0, i - 1))}
+                        className="comic-btn px-3 py-1.5 rounded-xl bg-white text-[#111315] text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" /> Anterior
+                      </button>
+                      <button
+                        disabled={activePageIndex >= pages.length - 1}
+                        onClick={() => setActivePageIndex((i) => Math.min(pages.length - 1, i + 1))}
+                        className="comic-btn px-3 py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                      >
+                        Próxima <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -660,7 +784,7 @@ export const AlbunsPage: React.FC = () => {
                             onClick={() => {
                               if (st.pasted) setInspecting(st);
                               else if (st.owned) handlePasteSticker(st);
-                              else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando! Abra pacotes ou troque no Mercado.`, 'info');
+                              else setSearchingSticker(st);
                             }}
                           />
                           {st.owned && !st.pasted && (
@@ -768,11 +892,9 @@ export const AlbunsPage: React.FC = () => {
                                       setInspecting(st);
                                     } else if (st.owned) {
                                       handlePasteSticker(st);
-                                    } else
-                                      notify(
-                                        `Falta a figurinha #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`,
-                                        'info'
-                                      );
+                                    } else {
+                                      setSearchingSticker(st);
+                                    }
                                   }}
                                 />
                                 {st.owned && !st.pasted && (
@@ -812,7 +934,7 @@ export const AlbunsPage: React.FC = () => {
                                 setInspecting(st);
                               } else if (st.owned) {
                                 handlePasteSticker(st);
-                              } else notify(`Espaço #${String(sl.stickerNumber).padStart(2, '0')} faltando!`, 'info');
+                              } else setSearchingSticker(st);
                             }}
                           />
                           {st.owned && !st.pasted && (
@@ -888,7 +1010,7 @@ export const AlbunsPage: React.FC = () => {
                                       setInspecting(st);
                                     } else if (st.owned) {
                                       handlePasteSticker(st);
-                                    } else notify(`Falta #${String(slot.stickerNumber).padStart(2, '0')} para fechar o quadro!`, 'info');
+                                    } else setSearchingSticker(st);
                                   }}
                                 />
                                 {st.owned && !st.pasted && (
@@ -923,7 +1045,7 @@ export const AlbunsPage: React.FC = () => {
                         onClick={() => {
                           if (st.pasted) setInspecting(st);
                           else if (st.owned) handlePasteSticker(st);
-                          else notify('Figurinha faltando! Abra pacotes ou troque no Mercado.', 'info');
+                          else setSearchingSticker(st);
                         }}
                       />
                       {st.owned && !st.pasted && (
@@ -981,9 +1103,15 @@ export const AlbunsPage: React.FC = () => {
             setInspecting(st);
           }}
           onPasteSticker={handlePasteSticker}
-          onMissingSlotClick={(num) =>
-            notify(`Figurinha #${String(num).padStart(2, '0')} faltando! Abra pacotes ou procure no Mercado.`, 'info')
-          }
+          onMissingSlotClick={(num) => {
+            const st = stickerByNumber.get(num);
+            if (st) {
+              setBookReaderOpen(false);
+              setSearchingSticker(st);
+            } else {
+              notify(`Figurinha #${String(num).padStart(2, '0')} faltando!`, 'info');
+            }
+          }}
         />
       )}
 
@@ -1109,7 +1237,7 @@ export const AlbunsPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                   <div className="p-2.5 rounded-xl bg-white border border-[#111315]/20">
                     <p className="text-[10px] font-bold uppercase text-[#111315]/50">Tipo</p>
                     <p className="font-display text-lg truncate">{inspecting.category || 'Geral'}</p>
@@ -1131,16 +1259,40 @@ export const AlbunsPage: React.FC = () => {
                     <p className="text-[10px] font-bold uppercase text-[#111315]/50">Na Coleção</p>
                     <p className="font-display text-lg">x{inspecting.quantity || 1}</p>
                   </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#111315]/20">
+                    <p className="text-[10px] font-bold uppercase text-[#111315]/50 flex items-center justify-center gap-1">
+                      <Globe className="w-3 h-3 text-[#0077B6]" /> Achadas
+                    </p>
+                    <p className="font-display text-lg text-[#0077B6]">
+                      {inspecting.globalFoundCount ?? 0}
+                    </p>
+                    <p className="text-[9px] text-[#111315]/55 font-bold">
+                      {inspecting.globalOwnersCount ?? 0} jogador(es)
+                    </p>
+                  </div>
                 </div>
 
-                {(inspecting.quantity ?? 0) > 1 && (
+                {(inspecting.quantity ?? 0) >= 1 && (
                   <div className="pt-2 space-y-2">
-                    <p className="text-xs font-extrabold text-[#0E7C3A]">
-                      Você possui {(inspecting.quantity ?? 1) - 1} cópia(s) repetida(s)!
-                    </p>
+                    {(inspecting.quantity ?? 0) > 1 ? (
+                      <p className="text-xs font-extrabold text-[#0E7C3A]">
+                        Você possui {(inspecting.quantity ?? 1) - 1} cópia(s) repetida(s)!
+                      </p>
+                    ) : (
+                      <p className="text-xs font-bold text-amber-700">
+                        Cópia única no seu álbum (venda exige confirmação com senha).
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <button
-                        onClick={() => handleQuickSell(inspecting)}
+                        onClick={() => {
+                          if ((inspecting.quantity ?? 0) <= 1) {
+                            setUniqueSellTarget(inspecting);
+                            setUniqueSellPassword('');
+                          } else {
+                            handleQuickSell(inspecting);
+                          }
+                        }}
                         disabled={quickSelling}
                         className="comic-btn flex-1 px-3 py-2 rounded-xl bg-[#F9C80E] text-[#111315] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
@@ -1148,7 +1300,7 @@ export const AlbunsPage: React.FC = () => {
                         Venda Rápida (+{quickSellPrice} {currency})
                       </button>
                       <Link
-                        to="/mercado"
+                        to="/mercado?tab=mercado"
                         onClick={() => setInspecting(null)}
                         className="comic-btn flex-1 px-3 py-2 rounded-xl bg-[#111315] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
                       >
@@ -1164,6 +1316,151 @@ export const AlbunsPage: React.FC = () => {
         </div>
         );
       })()}
+
+      {/* Empty Slot "Procurar Carta" Modal (Oferta, Pacote ou Troca) */}
+      {searchingSticker && activeAlbum && (
+        <div
+          className="fixed inset-0 z-50 bg-[#111315]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSearchingSticker(null)}
+        >
+          <div
+            className="w-full max-w-md comic-card bg-[#FAF8F2] p-6 relative space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setSearchingSticker(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-full border-2 border-[#111315] bg-white hover:bg-[#F9C80E] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div>
+              <span
+                className="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider border border-[#111315]"
+                style={{
+                  backgroundColor: RARITY_META[searchingSticker.rarity]?.badgeBg,
+                  color: RARITY_META[searchingSticker.rarity]?.badgeText,
+                }}
+              >
+                {RARITY_META[searchingSticker.rarity]?.label}
+              </span>
+              <h3 className="font-display text-2xl mt-1.5">
+                PROCURAR CARTA #{String(searchingSticker.number).padStart(2, '0')}
+              </h3>
+              <p className="text-sm font-extrabold text-[#0E7C3A]">{searchingSticker.name}</p>
+              <p className="text-xs text-[#111315]/65 mt-1">
+                Raridade real: <strong>{searchingSticker.globalFoundCount ?? 0}</strong> cópia(s) já encontrada(s) por{' '}
+                <strong>{searchingSticker.globalOwnersCount ?? 0}</strong> colecionador(es).
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <Link
+                to={`/mercado?tab=mercado&search=${encodeURIComponent(searchingSticker.name)}&albumId=${activeAlbum.id}`}
+                onClick={() => setSearchingSticker(null)}
+                className="w-full comic-btn py-2.5 px-4 rounded-xl bg-[#0E7C3A] text-white text-xs font-extrabold flex items-center justify-between"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4 text-[#F9C80E]" />
+                  Ver Ofertas no Mercado
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <Link
+                to={`/mercado?tab=loja&albumId=${activeAlbum.id}`}
+                onClick={() => setSearchingSticker(null)}
+                className="w-full comic-btn py-2.5 px-4 rounded-xl bg-[#F9C80E] text-[#111315] text-xs font-extrabold flex items-center justify-between"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Package className="w-4 h-4" />
+                  Comprar Pacotes do Álbum
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <Link
+                to={`/mercado?tab=trocas&requestStickerId=${searchingSticker.id}&search=${encodeURIComponent(searchingSticker.name)}`}
+                onClick={() => setSearchingSticker(null)}
+                className="w-full comic-btn py-2.5 px-4 rounded-xl bg-[#111315] text-white text-xs font-extrabold flex items-center justify-between"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Repeat className="w-4 h-4 text-[#00B4D8]" />
+                  Propor Troca Direta
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unique Sticker Sale Confirmation Modal (with Password) */}
+      {uniqueSellTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-[#111315]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !quickSelling && setUniqueSellTarget(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleQuickSell(uniqueSellTarget, uniqueSellPassword);
+            }}
+            className="w-full max-w-md comic-card bg-[#FAF8F2] p-6 relative space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-amber-100 border-2 border-amber-500 text-amber-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display text-2xl leading-none text-red-700">AVISO: CARTA ÚNICA!</h3>
+                <p className="text-xs font-semibold text-[#111315]/80 mt-1.5">
+                  Você está prestes a vender a sua <strong>ÚNICA cópia</strong> de{' '}
+                  <strong>#{String(uniqueSellTarget.number).padStart(2, '0')} {uniqueSellTarget.name}</strong>.
+                  Ela será removida e descolada do seu álbum.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider mb-1">
+                Digite sua senha para confirmar:
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#111315]/45 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  autoFocus
+                  value={uniqueSellPassword}
+                  onChange={(e) => setUniqueSellPassword(e.target.value)}
+                  placeholder="Sua senha da conta"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border-2 border-[#111315] bg-white text-sm font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={quickSelling}
+                onClick={() => setUniqueSellTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border-2 border-[#111315] bg-white text-xs font-extrabold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={quickSelling || !uniqueSellPassword}
+                className="flex-1 comic-btn py-2.5 rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {quickSelling ? 'Vendendo...' : 'Confirmar Venda Única'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

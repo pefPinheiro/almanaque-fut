@@ -22,7 +22,7 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const userId = req.user!.id;
 
-    const [trades, allStickers, traders, myDuplicates] = await Promise.all([
+    const [trades, allStickers, traders, myDuplicates, friendships] = await Promise.all([
       prisma.tradeOffer.findMany({
         where: {
           OR: [{ proposerId: userId }, { recipientId: userId }],
@@ -42,6 +42,7 @@ router.get('/', requireAuth, async (req, res) => {
           id: true,
           name: true,
           username: true,
+          friendTag: true,
           team: true,
           userStickers: {
             where: { quantity: { gte: 2 } },
@@ -57,7 +58,19 @@ router.get('/', requireAuth, async (req, res) => {
           sticker: { include: { album: { select: { id: true, name: true } } } },
         },
       }),
+      prisma.friendship.findMany({
+        where: {
+          status: 'ACCEPTED',
+          OR: [{ requesterId: userId }, { addresseeId: userId }],
+        },
+        select: { requesterId: true, addresseeId: true },
+      }),
     ]);
+
+    const friendIds = friendships.map((f) =>
+      f.requesterId === userId ? f.addresseeId : f.requesterId
+    );
+    const friendSet = new Set(friendIds);
 
     const stickerMap = new Map(allStickers.map((s) => [s.id, s]));
 
@@ -101,15 +114,18 @@ router.get('/', requireAuth, async (req, res) => {
     return res.json({
       incoming: formattedTrades.filter((t) => t.recipientId === userId),
       outgoing: formattedTrades.filter((t) => t.proposerId === userId),
+      friendIds,
       availableTradeStickers: Array.from(availableMap.values()).sort(
         (a, b) => (a.sticker.number || 0) - (b.sticker.number || 0)
       ),
       traders: traders
-        .filter((u) => u.userStickers.length > 0)
+        .filter((u) => u.userStickers.length > 0 || friendSet.has(u.id))
         .map((u) => ({
           id: u.id,
           name: u.name,
           username: u.username,
+          friendTag: u.friendTag,
+          isFriend: friendSet.has(u.id),
           team: u.team,
           duplicates: u.userStickers.map((us) => ({
             stickerId: us.stickerId,

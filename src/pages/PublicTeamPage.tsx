@@ -1,24 +1,87 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Trophy, BookOpen, Calendar, Zap } from 'lucide-react';
+import { ArrowLeft, Trophy, BookOpen, Calendar, Zap, UserPlus, Check, Repeat, Clock } from 'lucide-react';
 import { api } from '../lib/api';
+import { useApp } from '../context/AppContext';
 import { ClubCrest, ClubJersey } from '../components/ClubVisuals';
 import { StickerCard } from '../components/StickerCard';
 import type { Sticker } from '../types';
 
 export const PublicTeamPage: React.FC = () => {
   const { username } = useParams();
+  const { user, notify } = useApp();
   const [profile, setProfile] = useState<any>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [friendStatus, setFriendStatus] = useState<'NONE' | 'FRIEND' | 'SENT' | 'RECEIVED'>('NONE');
+  const [pendingFriendshipId, setPendingFriendshipId] = useState<string>('');
+  const [friendBusy, setFriendBusy] = useState(false);
+
+  const loadFriendStatus = async (targetUserId: string) => {
+    if (!user || user.id === targetUserId) return;
+    try {
+      const res = await api<any>('/api/friends');
+      if ((res.friends || []).some((f: any) => f.id === targetUserId)) {
+        setFriendStatus('FRIEND');
+        return;
+      }
+      const inc = (res.incomingRequests || []).find((r: any) => r.user?.id === targetUserId);
+      if (inc) {
+        setFriendStatus('RECEIVED');
+        setPendingFriendshipId(inc.friendshipId);
+        return;
+      }
+      if ((res.outgoingRequests || []).some((r: any) => r.user?.id === targetUserId)) {
+        setFriendStatus('SENT');
+        return;
+      }
+      setFriendStatus('NONE');
+    } catch {
+      // ignore if unauthenticated
+    }
+  };
 
   useEffect(() => {
     if (!username) return;
     api(`/api/team/public/${username}`)
-      .then((res) => setProfile(res.profile))
+      .then((res) => {
+        setProfile(res.profile);
+        if (res.profile?.id) loadFriendStatus(res.profile.id);
+      })
       .catch((err) => setError(err.message || 'Clube não encontrado.'))
       .finally(() => setLoading(false));
-  }, [username]);
+  }, [username, user?.id]);
+
+  const handleAddFriend = async () => {
+    if (!profile) return;
+    setFriendBusy(true);
+    try {
+      const res = await api<{ message: string; autoAccepted?: boolean }>('/api/friends/request', {
+        method: 'POST',
+        body: JSON.stringify({ tagOrUsername: profile.friendTag || profile.username }),
+      });
+      notify(res.message || 'Solicitação enviada!');
+      setFriendStatus(res.autoAccepted ? 'FRIEND' : 'SENT');
+    } catch (err: any) {
+      notify(err.message || 'Erro ao adicionar amigo.', 'error');
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const handleAcceptFriend = async () => {
+    if (!pendingFriendshipId) return;
+    setFriendBusy(true);
+    try {
+      await api(`/api/friends/${pendingFriendshipId}/accept`, { method: 'POST' });
+      notify(`Amizade com @${profile.username} aceita!`);
+      setFriendStatus('FRIEND');
+    } catch (err: any) {
+      notify(err.message || 'Erro ao aceitar amizade.', 'error');
+    } finally {
+      setFriendBusy(false);
+    }
+  };
 
   if (loading) return <div className="h-96 comic-card bg-white animate-pulse" />;
 
@@ -72,7 +135,51 @@ export const PublicTeamPage: React.FC = () => {
               )}
               <p className="text-sm text-white/75 font-semibold mt-1">
                 Presidente: <strong>{profile.name}</strong> (@{profile.username})
+                {profile.friendTag && (
+                  <span className="ml-2 px-2 py-0.5 rounded bg-white/15 text-[#F9C80E] text-xs font-extrabold">
+                    TAG: {profile.friendTag}
+                  </span>
+                )}
               </p>
+
+              {user && user.id !== profile.id && (
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3">
+                  {friendStatus === 'FRIEND' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-[#0E7C3A] text-white text-xs font-extrabold inline-flex items-center gap-1.5">
+                      <Check className="w-4 h-4" /> Amigo no Grupo
+                    </span>
+                  ) : friendStatus === 'RECEIVED' ? (
+                    <button
+                      type="button"
+                      onClick={handleAcceptFriend}
+                      disabled={friendBusy}
+                      className="comic-btn px-3.5 py-1.5 rounded-xl bg-[#0E7C3A] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" /> Aceitar Amizade
+                    </button>
+                  ) : friendStatus === 'SENT' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-white/15 text-white/80 text-xs font-extrabold inline-flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5" /> Solicitação Enviada
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleAddFriend}
+                      disabled={friendBusy}
+                      className="comic-btn px-3.5 py-1.5 rounded-xl bg-[#F9C80E] text-[#111315] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" /> Adicionar como Amigo
+                    </button>
+                  )}
+
+                  <Link
+                    to={`/mercado?tab=trocas&recipientId=${profile.id}`}
+                    className="comic-btn px-3.5 py-1.5 rounded-xl bg-[#00B4D8] text-[#111315] text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <Repeat className="w-4 h-4" /> Propor Troca Direta
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
 

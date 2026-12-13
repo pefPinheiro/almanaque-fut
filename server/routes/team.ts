@@ -112,6 +112,7 @@ router.get('/public/:username', async (req, res) => {
         id: true,
         name: true,
         username: true,
+        friendTag: true,
         createdAt: true,
         team: true,
         competitionScores: {

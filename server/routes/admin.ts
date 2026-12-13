@@ -290,6 +290,49 @@ router.post('/users/:id/coins', async (req, res) => {
   }
 });
 
+router.post('/users/:id/reset-album', async (req, res) => {
+  try {
+    const userId = String(req.params.id);
+    const albumId = typeof req.body?.albumId === 'string' && req.body.albumId !== 'ALL' ? req.body.albumId : null;
+
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true } });
+    if (!target) return res.status(404).json({ error: 'Usuário não encontrado.' });
+
+    await prisma.$transaction(async (tx) => {
+      if (albumId) {
+        const stickers = await tx.sticker.findMany({ where: { albumId }, select: { id: true } });
+        const pages = await tx.albumPage.findMany({ where: { albumId }, select: { id: true } });
+        const stickerIds = stickers.map((s) => s.id);
+        const pageIds = pages.map((p) => p.id);
+
+        if (stickerIds.length > 0) {
+          await tx.userSticker.deleteMany({ where: { userId, stickerId: { in: stickerIds } } });
+        }
+        await tx.albumRewardClaim.deleteMany({ where: { userId, albumId } });
+        if (pageIds.length > 0) {
+          await tx.pageRewardClaim.deleteMany({ where: { userId, pageId: { in: pageIds } } });
+        }
+      } else {
+        await tx.userSticker.deleteMany({ where: { userId } });
+        await tx.albumRewardClaim.deleteMany({ where: { userId } });
+        await tx.pageRewardClaim.deleteMany({ where: { userId } });
+      }
+    });
+
+    await logActivity(
+      req,
+      req.user!.id,
+      'ADMIN_ACTION',
+      `Zerou álbum${albumId ? ` (${albumId})` : 's'} de @${target.username}`
+    );
+
+    return res.json({ ok: true, message: `Álbum de @${target.username} zerado com sucesso!` });
+  } catch (err) {
+    console.error('Reset user album error:', err);
+    return res.status(500).json({ error: 'Erro ao zerar álbum do usuário.' });
+  }
+});
+
 router.get('/audit/logs', async (req, res) => {
   try {
     const action = typeof req.query.action === 'string' && req.query.action !== 'ALL' ? req.query.action : undefined;
@@ -533,7 +576,7 @@ async function syncStickersWithPageSlots(albumId: string, pageId: string, slots:
 
 router.post('/album-pages', async (req, res) => {
   try {
-    const { albumId, pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, slots } = req.body;
+    const { albumId, pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, completionReward, slots } = req.body;
     if (!albumId || !title?.trim()) {
       return res.status(400).json({ error: 'Álbum e título da página são obrigatórios.' });
     }
@@ -569,6 +612,7 @@ router.post('/album-pages', async (req, res) => {
         bgColor: bgColor || '#FAF6EB',
         bgOpacity: Number(bgOpacity ?? 22),
         themeStyle: themeStyle || 'EDITORIAL',
+        completionReward: Math.max(0, Number(completionReward ?? 100)),
         slotsJson: JSON.stringify(defaultSlots),
       },
     });
@@ -587,7 +631,7 @@ router.post('/album-pages', async (req, res) => {
 router.put('/album-pages/:id', async (req, res) => {
   try {
     const id = String(req.params.id);
-    const { pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, slots } = req.body;
+    const { pageNumber, title, subtitle, bgImageUrl, bgColor, bgOpacity, themeStyle, completionReward, slots } = req.body;
     const page = await prisma.albumPage.update({
       where: { id },
       data: {
@@ -598,6 +642,7 @@ router.put('/album-pages/:id', async (req, res) => {
         ...(bgColor !== undefined ? { bgColor: String(bgColor) } : {}),
         ...(bgOpacity !== undefined ? { bgOpacity: Number(bgOpacity) } : {}),
         ...(themeStyle !== undefined ? { themeStyle: String(themeStyle) } : {}),
+        ...(completionReward !== undefined ? { completionReward: Math.max(0, Number(completionReward)) } : {}),
         ...(slots !== undefined ? { slotsJson: JSON.stringify(slots) } : {}),
       },
     });

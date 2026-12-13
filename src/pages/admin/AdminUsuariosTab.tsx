@@ -13,6 +13,7 @@ import {
   Ban,
   CheckCircle2,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApp } from '../../context/AppContext';
@@ -147,6 +148,26 @@ export const AdminUsuariosTab: React.FC = () => {
       setResetTarget(null);
       setNewPassword('');
       await loadLogs();
+    } catch (err: any) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleResetUserAlbum = async (u: any) => {
+    if (
+      !confirm(
+        `Zerar TODAS as figurinhas e recompensas de álbuns/páginas de @${u.username}? Esta ação é irreversível.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await api<{ message: string }>(`/api/admin/users/${u.id}/reset-album`, {
+        method: 'POST',
+        body: JSON.stringify({ albumId: 'ALL' }),
+      });
+      notify(res.message || `Álbum de @${u.username} zerado!`);
+      await Promise.all([loadUsers(), loadLogs()]);
     } catch (err: any) {
       notify(err.message, 'error');
     }
@@ -344,6 +365,13 @@ export const AdminUsuariosTab: React.FC = () => {
                             title="Redefinir Senha"
                           >
                             <KeyRound className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleResetUserAlbum(u)}
+                            className="p-1.5 rounded-lg border border-amber-400 text-amber-700 bg-white hover:bg-amber-100 cursor-pointer"
+                            title="Zerar Álbum do Jogador (limpar figurinhas)"
+                          >
+                            <Trash2 className="w-4 h-4" />
                           </button>
                           {!isSelf && (
                             <>
