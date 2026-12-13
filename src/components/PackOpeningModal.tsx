@@ -22,39 +22,45 @@ interface PackOpeningModalProps {
   onClose: () => void;
 }
 
-type GlowTier = 'COMMON' | 'RARE' | 'LEGENDARY';
+type GlowTier = 'STANDARD' | 'EPIC' | 'LEGENDARY';
 
-function getGlowFromWeights(weights?: Record<string, number>): GlowTier {
-  if (!weights) return 'COMMON';
-  const leg = Number(weights.LEGENDARY ?? 0) + Number(weights.EPIC_GOLD ?? 0);
-  const rare = Number(weights.RARE ?? 0) + Number(weights.EPIC_INK ?? 0);
+function getGlowFromPack(packName: string, weights?: Record<string, number>): GlowTier {
+  const name = (packName || '').toLowerCase();
+  if (name.includes('lendário') || name.includes('lendario')) return 'LEGENDARY';
+  if (name.includes('épico') || name.includes('epico')) return 'EPIC';
+  if (name.includes('padrão') || name.includes('padrao') || name.includes('básico') || name.includes('basico')) {
+    return 'STANDARD';
+  }
+  if (!weights) return 'STANDARD';
+  const leg = Number(weights.LEGENDARY ?? 0);
+  const epic = Number(weights.EPIC_GOLD ?? 0) + Number(weights.EPIC_INK ?? 0) + Number(weights.RARE ?? 0);
   if (leg >= 15) return 'LEGENDARY';
-  if (rare >= 20 || leg > 0) return 'RARE';
-  return 'COMMON';
+  if (epic >= 20 || leg > 0) return 'EPIC';
+  return 'STANDARD';
 }
 
 function getGlowFromDrawn(drawn: DrawnStickerResult[]): GlowTier {
-  if (drawn.some((d) => ['LEGENDARY', 'EPIC_GOLD'].includes(d.sticker.rarity))) return 'LEGENDARY';
-  if (drawn.some((d) => ['RARE', 'EPIC_INK'].includes(d.sticker.rarity))) return 'RARE';
-  return 'COMMON';
+  if (drawn.some((d) => d.sticker.rarity === 'LEGENDARY')) return 'LEGENDARY';
+  if (drawn.some((d) => ['EPIC_GOLD', 'EPIC_INK', 'RARE'].includes(d.sticker.rarity))) return 'EPIC';
+  return 'STANDARD';
 }
 
 const GLOW_STYLES: Record<GlowTier, { aura: string; drop: string; badge: string; label: string }> = {
-  COMMON: {
-    aura: 'bg-white/60',
-    drop: 'drop-shadow-[0_0_32px_rgba(255,255,255,0.75)]',
+  STANDARD: {
+    aura: 'bg-white/75',
+    drop: 'drop-shadow-[0_0_38px_rgba(255,255,255,0.85)]',
     badge: 'bg-white text-[#111315]',
-    label: 'LUZ BRANCA • COMUM',
+    label: 'LUZ BRANCA • PADRÃO',
   },
-  RARE: {
-    aura: 'bg-purple-500/70',
-    drop: 'drop-shadow-[0_0_36px_rgba(168,85,247,0.85)]',
-    badge: 'bg-purple-500 text-white',
-    label: 'LUZ ROXA • RARA',
+  EPIC: {
+    aura: 'bg-purple-500/80',
+    drop: 'drop-shadow-[0_0_40px_rgba(168,85,247,0.9)]',
+    badge: 'bg-purple-600 text-white',
+    label: 'LUZ ROXA • ÉPICO',
   },
   LEGENDARY: {
-    aura: 'bg-[#F9C80E]/75',
-    drop: 'drop-shadow-[0_0_40px_rgba(249,200,14,0.9)]',
+    aura: 'bg-[#F9C80E]/85',
+    drop: 'drop-shadow-[0_0_44px_rgba(249,200,14,0.95)]',
     badge: 'bg-[#F9C80E] text-[#111315]',
     label: 'LUZ DOURADA • LENDÁRIO',
   },
@@ -88,7 +94,9 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
 
   const drawn = localDrawn.length > 0 ? localDrawn : propDrawn;
   const glowTier: GlowTier =
-    drawn.length > 0 ? getGlowFromDrawn(drawn) : getGlowFromWeights(rarityWeights);
+    stage === 'reveal' && drawn.length > 0
+      ? getGlowFromDrawn(drawn)
+      : getGlowFromPack(packName, rarityWeights);
   const glow = GLOW_STYLES[glowTier];
 
   const fireCelebration = (big: boolean) => {
